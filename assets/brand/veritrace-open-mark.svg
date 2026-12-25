@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="v-outer" x1="108" y1="134" x2="404" y2="396" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22D3EE"/>
+      <stop offset="50%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#3B82F6"/>
+    </linearGradient>
+    <linearGradient id="v-mid" x1="152" y1="134" x2="360" y2="318" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#67E8F9"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="v-inner" x1="196" y1="134" x2="316" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A5F3FC"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="diamond-l" x1="228" y1="114" x2="256" y2="190" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0F2FE"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="diamond-r" x1="256" y1="114" x2="284" y2="190" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+
+  <path d="M108 134 L256 396 L404 134" stroke="url(#v-outer)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M152 134 L256 318 L360 134" stroke="url(#v-mid)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M196 134 L256 240 L316 134" stroke="url(#v-inner)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <polygon points="256,114 228,152 256,190" fill="url(#diamond-l)"/>
+  <polygon points="256,114 284,152 256,190" fill="url(#diamond-r)"/>
+</svg>

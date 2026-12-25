@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="./assets/brand/veritrace-open-banner.svg" alt="VeriTrace Open" width="100%" />
+</p>
+
 # VeriTrace
 
 > **多模态 AI 内容取证开源编排引擎（Open-Core）** — 零编译、多平台、开箱即用，输出「硬证据 + 软概率 + 可解释性报告」。
