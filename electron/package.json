@@ -1,0 +1,13 @@
+{
+  "name": "veritrace-open-electron",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Unpacked Electron desktop shell for VeriTrace Open (dev mode)",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^35.0.0"
+  }
+}

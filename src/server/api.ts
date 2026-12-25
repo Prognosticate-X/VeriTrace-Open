@@ -118,15 +118,26 @@ export function createVeriTraceApp(
     for (const asset of DEFAULT_ONNX_ASSETS) {
       engine.assetManager.registerAsset(asset);
     }
-    const assets = engine.assetManager.listRegisteredAssets().map((a) => ({
-      id: a.id,
-      license: a.license,
-      description: a.description,
-      file_name: a.fileName,
-      hugging_face_repo: a.huggingFaceRepo ?? null,
-      downloaded: engine.assetManager.hasAsset(a.id),
-      local_path: engine.assetManager.resolveAssetPath(a.id),
-    }));
+    const assets = engine.assetManager.listRegisteredAssets().map((a) => {
+      const modality = a.id.includes('-text-')
+        ? 'text'
+        : a.id.includes('-image-')
+          ? 'image'
+          : a.id.includes('-video-')
+            ? 'video'
+            : 'other';
+      return {
+        id: a.id,
+        modality,
+        license: a.license ?? null,
+        description: a.description ?? a.name ?? null,
+        file_name: a.fileName,
+        sha256: a.sha256 ?? null,
+        hugging_face_repo: a.huggingFaceRepo ?? null,
+        downloaded: engine.assetManager.hasAsset(a.id),
+        local_path: engine.assetManager.resolveAssetPath(a.id),
+      };
+    });
     return c.json({
       mirror_mode: engine.assetManager.mirrorMode,
       cache_dir: engine.assetManager.cacheDir,

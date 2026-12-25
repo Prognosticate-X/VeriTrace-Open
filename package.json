@@ -25,6 +25,7 @@
     "build": "tsc -p tsconfig.json",
     "dev": "tsx src/cli.ts",
     "serve": "tsx src/cli.ts serve",
+    "app": "npm run build && npm --prefix electron start",
     "mcp": "tsx src/cli.ts mcp",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

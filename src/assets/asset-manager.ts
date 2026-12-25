@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { createReadStream, createWriteStream, existsSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { chmod, mkdir, rename, unlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -9,17 +9,25 @@ import type { AssetDescriptor, AssetManager } from '../core/plugin.js';
 
 export interface LocalAssetManagerOptions {
   cacheDir?: string;
+  exportsDir?: string;
   mirrorMode?: 'default' | 'hf-mirror';
+}
+
+interface ExportManifestEntry {
+  asset_id?: string;
+  file_name?: string;
 }
 
 /**
  * Local Asset Manager for lazy pulling ONNX weights and static binaries (ffmpeg/ffprobe).
  * - Defaults to China-accessible Hugging Face mirror (`hf-mirror`) unless VERITRACE_MIRROR=default
  * - Atomic download + SHA-256 integrity verification
+ * - Also resolves locally exported ONNX assets from sibling `VeriTrace-Model/exports` (or VERITRACE_EXPORTS_DIR)
  * - Zero Git LFS / zero repo bloat
  */
 export class LocalAssetManager implements AssetManager {
   readonly cacheDir: string;
+  readonly exportsDir: string | null;
   readonly mirrorMode: 'default' | 'hf-mirror';
   private readonly descriptors = new Map<string, AssetDescriptor>();
 
@@ -28,6 +36,14 @@ export class LocalAssetManager implements AssetManager {
     this.cacheDir = resolve(
       options.cacheDir ?? envCache ?? join(homedir(), '.veritrace', 'cache'),
     );
+    const candidateExports = [
+      options.exportsDir,
+      process.env.VERITRACE_EXPORTS_DIR,
+      resolve(process.cwd(), '..', 'VeriTrace-Model', 'exports'),
+      resolve(process.cwd(), 'VeriTrace-Model', 'exports'),
+    ].filter((p): p is string => Boolean(p));
+    this.exportsDir = candidateExports.find((p) => existsSync(p)) ?? null;
+
     const envMirror = process.env.VERITRACE_MIRROR;
     this.mirrorMode =
       options.mirrorMode ??
@@ -42,11 +58,41 @@ export class LocalAssetManager implements AssetManager {
     return Array.from(this.descriptors.values());
   }
 
+  private resolveFromExports(assetId: string): string | null {
+    if (!this.exportsDir || !existsSync(this.exportsDir)) return null;
+    const manifestPath = join(this.exportsDir, 'manifest.json');
+    if (existsSync(manifestPath)) {
+      try {
+        const raw = JSON.parse(readFileSync(manifestPath, 'utf-8')) as {
+          assets?: ExportManifestEntry[];
+        };
+        const hit = raw.assets?.find((e) => e.asset_id === assetId && e.file_name);
+        if (hit?.file_name) {
+          const p = join(this.exportsDir, assetId, hit.file_name);
+          if (existsSync(p)) return p;
+        }
+      } catch {
+        // Ignore malformed manifest and fall back to directory scan
+      }
+    }
+    const assetDir = join(this.exportsDir, assetId);
+    if (existsSync(assetDir)) {
+      try {
+        const onnxFile = readdirSync(assetDir).find((f) => f.endsWith('.onnx'));
+        if (onnxFile) return join(assetDir, onnxFile);
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+
   resolveAssetPath(assetId: string): string | null {
     const desc = this.descriptors.get(assetId);
     if (!desc) return null;
     const fullPath = join(this.cacheDir, desc.fileName);
-    return existsSync(fullPath) ? fullPath : null;
+    if (existsSync(fullPath)) return fullPath;
+    return this.resolveFromExports(assetId);
   }
 
   hasAsset(assetId: string): boolean {
