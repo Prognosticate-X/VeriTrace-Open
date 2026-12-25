@@ -3,377 +3,900 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VeriTrace Open — 多模态 AI 内容取证引擎</title>
+  <title>VeriTrace Open — 多模态 AI 内容取证工作台</title>
   <style>
     :root {
-      --bg: #0b1020;
-      --panel: #131b31;
-      --panel-2: #1a2442;
-      --border: #263356;
-      --text: #e6ecff;
-      --muted: #93a3c8;
-      --accent: #4f8cff;
-      --green: #22c55e;
-      --amber: #f59e0b;
-      --red: #ef4444;
-      --purple: #a855f7;
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --ink: #0f172a;
+      --ink-2: #334155;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --green: #059669;
+      --green-soft: #ecfdf5;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --red: #dc2626;
+      --red-soft: #fef2f2;
+      --violet: #7c3aed;
+      --violet-soft: #f5f3ff;
+      --radius: 16px;
+      --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
     }
     * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
-      background: radial-gradient(circle at top right, #162244 0%, var(--bg) 55%);
-      color: var(--text);
-      min-height: 100vh;
-      line-height: 1.55;
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
     }
-    .container { max-width: 1020px; margin: 0 auto; padding: 28px 20px 64px; }
-    header {
+    .shell { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+
+    /* Header */
+    .topbar {
       display: flex; align-items: center; justify-content: space-between;
-      border-bottom: 1px solid var(--border); padding-bottom: 18px; margin-bottom: 24px;
+      gap: 16px; margin-bottom: 28px; flex-wrap: wrap;
     }
-    .brand h1 { margin: 0; font-size: 1.55rem; letter-spacing: 0.3px; }
-    .brand p { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
-    .badge {
-      display: inline-block; padding: 3px 10px; border-radius: 999px;
-      font-size: 0.75rem; font-weight: 600; background: #1e2d54; color: #93c5fd;
-      border: 1px solid #2e457d;
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 38px; height: 38px; border-radius: 11px;
+      background: linear-gradient(135deg, #1d4ed8 0%, #3b82f6 100%);
+      display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 16px;
+      box-shadow: 0 6px 16px -6px rgba(37, 99, 235, 0.55);
     }
+    .brand-title { font-size: 1.25rem; font-weight: 750; letter-spacing: -0.02em; margin: 0; }
+    .brand-sub { font-size: 0.82rem; color: var(--muted); margin: 0; }
+    .status-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 11px; border-radius: 999px;
+      font-size: 0.76rem; font-weight: 600;
+      background: var(--surface); border: 1px solid var(--border); color: var(--ink-2);
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+    .dot.amber { background: var(--amber); }
+
+    /* Cards */
     .card {
-      background: var(--panel); border: 1px solid var(--border);
-      border-radius: 14px; padding: 20px; margin-bottom: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 24px;
+      margin-bottom: 20px;
     }
-    .tabs { display: flex; gap: 10px; margin-bottom: 16px; }
-    .tab {
-      padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border);
-      background: transparent; color: var(--muted); cursor: pointer; font-weight: 600;
+    .card-title {
+      font-size: 0.96rem; font-weight: 700; margin: 0 0 14px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
     }
-    .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-    textarea {
-      width: 100%; min-height: 150px; background: var(--bg); color: var(--text);
-      border: 1px solid var(--border); border-radius: 10px; padding: 12px;
-      font-size: 0.95rem; resize: vertical;
-    }
+
+    /* Unified Input */
     .dropzone {
-      border: 2px dashed var(--border); border-radius: 12px; padding: 36px 20px;
-      text-align: center; cursor: pointer; transition: border-color 0.2s;
-      background: rgba(11, 16, 32, 0.5);
+      border: 1.5px dashed var(--border-strong);
+      border-radius: 14px;
+      background: #fafcff;
+      padding: 34px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.18s ease, background 0.18s ease, transform 0.12s ease;
     }
-    .dropzone:hover { border-color: var(--accent); }
-    .controls {
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .drop-icon {
+      width: 46px; height: 46px; margin: 0 auto 12px;
+      border-radius: 12px; background: var(--accent-soft); color: var(--accent);
+      display: grid; place-items: center;
+    }
+    .drop-title { font-size: 1rem; font-weight: 650; margin: 0 0 4px; }
+    .drop-hint { font-size: 0.83rem; color: var(--muted); margin: 0; }
+    .format-chips {
+      display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 12px;
+    }
+    .chip {
+      font-size: 0.72rem; font-weight: 600; color: var(--ink-2);
+      background: var(--surface-2); border: 1px solid var(--border);
+      padding: 2px 9px; border-radius: 999px;
+    }
+
+    .paste-toggle {
+      margin-top: 14px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      flex-wrap: wrap;
+    }
+    .link-btn {
+      background: none; border: none; color: var(--accent); font-weight: 600;
+      font-size: 0.84rem; cursor: pointer; padding: 4px 0;
+    }
+    .link-btn:hover { text-decoration: underline; }
+
+    textarea {
+      width: 100%; min-height: 128px; margin-top: 10px;
+      border: 1px solid var(--border); border-radius: 12px;
+      padding: 13px 15px; font-size: 0.92rem; color: var(--ink);
+      background: #fcfdff; resize: vertical; outline: none;
+      font-family: inherit; transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    .selected-preview {
+      margin-top: 14px; padding: 12px 14px; border-radius: 12px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      display: flex; align-items: center; gap: 14px;
+    }
+    .selected-preview img, .selected-preview video {
+      width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border);
+      background: #0f172a;
+    }
+    .file-meta { flex: 1; min-width: 0; }
+    .file-name { font-weight: 650; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .file-sub { font-size: 0.78rem; color: var(--muted); }
+
+    .actions-bar {
       display: flex; align-items: center; justify-content: space-between;
-      flex-wrap: wrap; gap: 12px; margin-top: 14px;
+      flex-wrap: wrap; gap: 12px; margin-top: 18px;
+      padding-top: 16px; border-top: 1px solid var(--border);
     }
+    .options-group { display: flex; align-items: center; gap: 16px; font-size: 0.85rem; color: var(--ink-2); }
+    .options-group label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+    .btn-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .btn {
-      background: var(--accent); color: #fff; border: none; border-radius: 8px;
-      padding: 10px 20px; font-weight: 600; cursor: pointer; font-size: 0.95rem;
+      display: inline-flex; align-items: center; gap: 7px;
+      border-radius: 10px; padding: 9px 18px; font-size: 0.88rem; font-weight: 650;
+      cursor: pointer; border: 1px solid transparent; transition: all 0.15s ease;
     }
-    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--accent); color: #fff;
+      box-shadow: 0 4px 12px -4px rgba(37, 99, 235, 0.55);
+    }
+    .btn-primary:hover:not(:disabled) { background: #1d4ed8; }
     .btn-secondary {
-      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      background: var(--surface); color: var(--ink-2); border-color: var(--border-strong);
     }
-    .verdict-box {
-      display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center;
-      padding: 16px; border-radius: 10px; background: var(--panel-2); margin-bottom: 16px;
+    .btn-secondary:hover:not(:disabled) { background: var(--surface-2); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    /* Result Hero */
+    .hero-grid {
+      display: grid; grid-template-columns: 152px 1fr auto; gap: 24px; align-items: center;
     }
-    .verdict-tag { font-size: 1.2rem; font-weight: 700; }
-    .v-ai { color: var(--red); }
-    .v-human { color: var(--green); }
-    .v-uncertain { color: var(--amber); }
-    .v-hard { color: var(--purple); }
-    .bar-wrap {
-      height: 12px; background: var(--bg); border-radius: 999px; overflow: hidden;
-      position: relative; margin: 10px 0 4px; border: 1px solid var(--border);
+    @media (max-width: 720px) {
+      .hero-grid { grid-template-columns: 1fr; text-align: center; }
+      .gauge-wrap { margin: 0 auto; }
+      .hero-actions { justify-content: center; }
     }
-    .bar-uncertain {
-      position: absolute; left: 35%; width: 30%; top: 0; bottom: 0;
-      background: rgba(245, 158, 11, 0.22);
+    .gauge-wrap { position: relative; width: 140px; height: 140px; }
+    .gauge-center {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
     }
-    .bar-fill { height: 100%; background: linear-gradient(90deg, var(--green), var(--amber), var(--red)); }
-    .ev-item {
-      border: 1px solid var(--border); border-radius: 10px; padding: 14px;
-      margin-bottom: 12px; background: rgba(11, 16, 32, 0.55);
+    .gauge-val { font-size: 1.85rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+    .gauge-lbl { font-size: 0.7rem; color: var(--muted); font-weight: 600; margin-top: 4px; text-transform: uppercase; }
+    .verdict-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 11px; border-radius: 999px; font-size: 0.8rem; font-weight: 700;
+      margin-bottom: 6px;
     }
-    .ev-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
-    .layer-pill {
-      padding: 2px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 700;
-      background: #24345c; color: #bfdbfe; margin-right: 8px;
+    .v-ai { background: var(--red-soft); color: var(--red); }
+    .v-human { background: var(--green-soft); color: var(--green); }
+    .v-uncertain { background: var(--amber-soft); color: var(--amber); }
+    .v-hard { background: var(--violet-soft); color: var(--violet); }
+    .hero-headline { font-size: 1.3rem; font-weight: 750; margin: 2px 0 8px; letter-spacing: -0.02em; }
+    .meta-strip { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.8rem; color: var(--muted); }
+    .score-bars { margin-top: 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+    .mini-bar-label { display: flex; justify-content: space-between; font-size: 0.78rem; font-weight: 600; color: var(--ink-2); margin-bottom: 4px; }
+    .track { height: 7px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+    .track-fill { height: 100%; border-radius: 999px; transition: width 0.4s ease; }
+    .hero-actions { display: flex; flex-direction: column; gap: 8px; }
+
+    /* Grounded Citations */
+    .citation-pills { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; }
+    .cite-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 10px; border-radius: 8px; font-size: 0.78rem; font-weight: 600;
+      background: var(--amber-soft); color: #92400e; border: 1px solid #fde68a;
+      cursor: pointer; transition: transform 0.1s ease;
     }
-    .refs { margin-top: 8px; font-size: 0.8rem; color: var(--muted); }
-    .refs a { color: #93c5fd; text-decoration: none; }
-    .refs a:hover { text-decoration: underline; }
-    .caveats {
-      background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.35);
-      border-radius: 10px; padding: 12px 14px; font-size: 0.86rem; color: #fde68a;
+    .cite-pill:hover { transform: translateY(-1px); }
+    .para-list {
+      max-height: 440px; overflow-y: auto; border: 1px solid var(--border);
+      border-radius: 12px; background: #fcfdff; divide: 1px solid var(--border);
     }
-    pre {
-      background: #070b16; padding: 14px; border-radius: 10px; overflow-x: auto;
-      font-size: 0.8rem; border: 1px solid var(--border); max-height: 360px;
+    .para-row {
+      display: grid; grid-template-columns: 44px 1fr; gap: 10px;
+      padding: 11px 14px; border-bottom: 1px solid var(--border);
+      font-size: 0.9rem; transition: background 0.25s ease;
     }
-    .hidden { display: none; }
+    .para-row:last-child { border-bottom: none; }
+    .para-row.flagged { background: #fffdf5; }
+    .para-row.pulse { background: #dbeafe !important; }
+    .para-num {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.75rem; font-weight: 700; color: var(--muted);
+      padding-top: 2px;
+    }
+    .para-text { white-space: pre-wrap; word-break: break-word; }
+    mark.hl {
+      background: #fef08a; color: #713f12; padding: 1px 4px;
+      border-radius: 4px; font-weight: 600;
+    }
+    .code-view { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; }
+
+    /* Image citation overlay */
+    .media-stage {
+      position: relative; display: inline-block; max-width: 100%;
+      border-radius: 12px; overflow: hidden; border: 1px solid var(--border);
+      background: #0f172a;
+    }
+    .media-stage img { display: block; max-width: 100%; max-height: 460px; height: auto; }
+    .bbox {
+      position: absolute; border: 2px solid #ef4444; background: rgba(239, 68, 68, 0.16);
+      border-radius: 4px; pointer-events: auto; cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .bbox:hover, .bbox.active { background: rgba(239, 68, 68, 0.3); }
+    .bbox-tag {
+      position: absolute; top: 4px; left: 4px;
+      background: #dc2626; color: #fff; font-size: 0.68rem; font-weight: 700;
+      padding: 1px 6px; border-radius: 4px; white-space: nowrap;
+    }
+
+    /* Video citation timeline */
+    .video-player {
+      width: 100%; max-height: 360px; border-radius: 12px;
+      background: #0f172a; border: 1px solid var(--border);
+    }
+    .frame-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 12px; margin-top: 14px;
+    }
+    .frame-card {
+      border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+      background: var(--surface); cursor: pointer; transition: border-color 0.15s ease;
+    }
+    .frame-card:hover, .frame-card.flagged { border-color: var(--amber); }
+    .frame-card img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: #0f172a; }
+    .frame-cap { padding: 7px 9px; font-size: 0.76rem; display: flex; justify-content: space-between; font-weight: 600; }
+
+    /* Evidence breakdown */
+    .ev-card {
+      border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+      margin-bottom: 11px; background: #fcfdff;
+    }
+    .ev-card:last-child { margin-bottom: 0; }
+    .ev-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+    .layer-tag {
+      display: inline-block; padding: 2px 8px; border-radius: 6px;
+      font-size: 0.72rem; font-weight: 800; background: var(--accent-soft); color: var(--accent);
+      margin-right: 6px;
+    }
+    .layer-tag.L0 { background: var(--violet-soft); color: var(--violet); }
+    .layer-tag.L2 { background: var(--green-soft); color: var(--green); }
+    .ev-score { font-weight: 750; font-size: 0.9rem; }
+    .ev-summary { font-size: 0.88rem; color: var(--ink-2); margin: 4px 0; }
+    .ev-refs { font-size: 0.76rem; color: var(--muted); margin-top: 6px; }
+    .ev-refs a { color: var(--accent); text-decoration: none; }
+    .ev-refs a:hover { text-decoration: underline; }
+    .signal-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+    .caveat-box {
+      background: var(--amber-soft); border: 1px solid #fde68a; color: #92400e;
+      border-radius: 12px; padding: 12px 15px; font-size: 0.84rem;
+    }
+    .caveat-box ul { margin: 4px 0 0; padding-left: 18px; }
+
+    .hidden { display: none !important; }
+    .error-banner {
+      background: var(--red-soft); border: 1px solid #fecaca; color: #991b1b;
+      padding: 12px 14px; border-radius: 10px; font-size: 0.86rem; margin-top: 12px;
+    }
+    .spinner {
+      width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.4);
+      border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Print / PDF Stylesheet */
+    .print-header { display: none; }
+    @media print {
+      @page { size: A4; margin: 14mm; }
+      body { background: #fff !important; color: #0f172a !important; }
+      .shell { max-width: 100%; padding: 0; }
+      .no-print, #inputCard, .hero-actions, .topbar .status-row { display: none !important; }
+      .print-header {
+        display: block; border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 16px;
+      }
+      .card { box-shadow: none !important; border: 1px solid #cbd5e1 !important; break-inside: avoid; page-break-inside: avoid; }
+      .para-list { max-height: none !important; overflow: visible !important; }
+      .frame-card { break-inside: avoid; }
+    }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
+  <div class="shell">
+    <div class="print-header">
+      <div style="font-size:18px;font-weight:800;">VeriTrace Open — 数字内容取证评估报告</div>
+      <div id="printMeta" style="font-size:12px;color:#475569;margin-top:4px;"></div>
+    </div>
+
+    <header class="topbar">
       <div class="brand">
-        <h1>VeriTrace Open</h1>
-        <p>零编译多模态 AI 内容取证编排引擎 · L0 硬取证 → L1 轻量模型 → L2 深度推理</p>
+        <div class="logo">VT</div>
+        <div>
+          <h1 class="brand-title">VeriTrace Open</h1>
+          <p class="brand-sub">零编译多模态 AI 内容取证 · 开源合规工作台</p>
+        </div>
       </div>
-      <span class="badge" id="health-badge">引擎连接中...</span>
+      <div class="status-row" id="statusRow">
+        <span class="pill"><span class="dot"></span> 正在探测引擎...</span>
+      </div>
     </header>
 
-    <div class="card">
-      <div class="tabs">
-        <button class="tab active" data-tab="text">文本取证 (Text)</button>
-        <button class="tab" data-tab="file">图像 / 视频取证 (Image / Video)</button>
+    <!-- Simple Unified Input Card -->
+    <section class="card" id="inputCard">
+      <div class="dropzone" id="dropzone">
+        <div class="drop-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+        </div>
+        <p class="drop-title">拖拽文件到此处，或点击上传</p>
+        <p class="drop-hint">自动识别模态，支持文档正文提取、代码防误报拒识、图片区域定位与视频关键帧抽样</p>
+        <div class="format-chips">
+          <span class="chip">TXT / MD</span>
+          <span class="chip">Word (.docx)</span>
+          <span class="chip">PDF</span>
+          <span class="chip">源代码</span>
+          <span class="chip">PNG / JPG / WebP</span>
+          <span class="chip">MP4 / MOV / WebM</span>
+        </div>
+        <input type="file" id="fileInput" class="hidden" accept=".txt,.md,.markdown,.docx,.pdf,.ts,.tsx,.js,.jsx,.mjs,.py,.java,.go,.rs,.c,.cpp,.h,.cs,.php,.rb,.sh,.sql,.json,.yaml,.yml,.xml,.html,.css,image/*,video/*" />
       </div>
 
-      <div id="panel-text">
-        <textarea id="text-input" placeholder="粘贴待检文本（建议 >= 50 字符；系统将自动拒识过短文本与纯代码以防误报）..."></textarea>
+      <div id="filePreview" class="selected-preview hidden"></div>
+
+      <div class="paste-toggle">
+        <button type="button" class="link-btn" id="togglePasteBtn">+ 或直接粘贴文本 / 代码</button>
+        <span style="font-size:0.78rem;color:var(--muted);">所有分析均在本地执行（除非主动开启 L2）</span>
+      </div>
+      <div id="pasteWrap" class="hidden">
+        <textarea id="textInput" placeholder="粘贴需要核验的中文/英文段落、文章或源代码（≥ 50 字符获得更稳定统计结果）..."></textarea>
       </div>
 
-      <div id="panel-file" class="hidden">
-        <div class="dropzone" id="dropzone">
-          <p id="file-label">点击选择或拖拽图片 / 视频文件（PNG, JPG, WebP, MP4, MOV）</p>
-          <input type="file" id="file-input" class="hidden" accept="image/*,video/*,.txt,.md" />
+      <div id="errorBox" class="error-banner hidden"></div>
+
+      <div class="actions-bar">
+        <div class="options-group">
+          <label><input type="checkbox" id="offlineToggle" checked /> 严格离线模式（L0 + L1）</label>
+          <label><input type="checkbox" id="forceL2Toggle" /> 启用 L2 深度推理</label>
+        </div>
+        <div class="btn-group">
+          <button type="button" class="btn btn-secondary" id="clearBtn">清空</button>
+          <button type="button" class="btn btn-primary" id="analyzeBtn">开始分析</button>
         </div>
       </div>
+    </section>
 
-      <div class="controls">
-        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-          <label style="color: var(--muted); font-size: 0.88rem;">
-            <input type="checkbox" id="opt-offline" /> 严格离线模式（禁用 L2）
-          </label>
-          <label style="color: var(--muted); font-size: 0.88rem;">
-            L2 场景模板:
-            <select id="opt-preset" style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 8px;margin-left:4px;">
-              <option value="general">通用图像取证</option>
-              <option value="ecommerce_refund">电商仅退款假图风控</option>
-              <option value="document_tampering">证件/票据篡改核验</option>
-            </select>
-          </label>
-        </div>
-        <button class="btn" id="run-btn">开始取证分析</button>
-      </div>
-    </div>
-
-    <div id="result-card" class="card hidden">
-      <div class="verdict-box">
-        <div>
-          <div id="verdict-text" class="verdict-tag"></div>
-          <div id="verdict-meta" style="color: var(--muted); font-size: 0.86rem; margin-top: 4px;"></div>
-          <div class="bar-wrap">
-            <div class="bar-uncertain" title="Uncertain Band (35% - 65%)"></div>
-            <div class="bar-fill" id="score-bar" style="width: 50%"></div>
-          </div>
-          <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:var(--muted);">
-            <span>0% 倾向人类</span><span>35%–65% 不确定区间</span><span>100% 倾向 AI</span>
-          </div>
-          <div id="decoupled-bars" class="hidden" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;">
-            <div>
-              <div style="display:flex;justify-content:space-between;font-size:0.78rem;color:var(--muted);">
-                <span>全局 AI 生成概率 (Synthetic)</span><span id="synth-val">-</span>
-              </div>
-              <div class="bar-wrap" style="height:8px;margin:4px 0;">
-                <div class="bar-fill" id="synth-bar" style="width:0%;background:var(--accent);"></div>
-              </div>
+    <!-- Results Container -->
+    <section id="resultSection" class="hidden">
+      <!-- Score Hero -->
+      <div class="card">
+        <div class="hero-grid">
+          <div class="gauge-wrap">
+            <svg width="140" height="140" viewBox="0 0 140 140">
+              <circle cx="70" cy="70" r="56" fill="none" stroke="#e2e8f0" stroke-width="12" />
+              <circle id="gaugeRing" cx="70" cy="70" r="56" fill="none" stroke="#2563eb" stroke-width="12"
+                stroke-linecap="round" stroke-dasharray="351.86" stroke-dashoffset="351.86"
+                transform="rotate(-90 70 70)" style="transition: stroke-dashoffset 0.55s ease, stroke 0.3s ease;" />
+            </svg>
+            <div class="gauge-center">
+              <div class="gauge-val" id="gaugeVal">0%</div>
+              <div class="gauge-lbl">综合风险分</div>
             </div>
-            <div>
-              <div style="display:flex;justify-content:space-between;font-size:0.78rem;color:var(--muted);">
-                <span>局部篡改 / 重绘风险 (Tampering)</span><span id="tamper-val">未检出</span>
-              </div>
-              <div class="bar-wrap" style="height:8px;margin:4px 0;">
-                <div class="bar-fill" id="tamper-bar" style="width:0%;background:var(--purple);"></div>
-              </div>
-            </div>
+          </div>
+
+          <div>
+            <div id="verdictBadge" class="verdict-badge v-uncertain">UNCERTAIN</div>
+            <h2 id="verdictHeadline" class="hero-headline">分析完成</h2>
+            <div class="meta-strip" id="metaStrip"></div>
+            <div class="score-bars" id="scoreBars"></div>
+          </div>
+
+          <div class="hero-actions no-print">
+            <button type="button" class="btn btn-primary" id="exportMdBtn">导出 Markdown (.md)</button>
+            <button type="button" class="btn btn-secondary" id="exportPdfBtn">导出 PDF 报告</button>
           </div>
         </div>
-        <button class="btn btn-secondary" id="copy-json-btn">复制 Evidence JSON</button>
       </div>
 
-      <div id="caveats-box" class="caveats hidden" style="margin-bottom: 14px;"></div>
-      <div id="timeline-box" class="ev-item hidden" style="margin-bottom: 14px;"></div>
-      <div id="evidences-list"></div>
+      <!-- Grounded Citations Card -->
+      <div class="card" id="citationCard">
+        <div class="card-title">
+          <span id="citationTitle">证据引用与定位详情</span>
+          <span id="citationCount" class="chip"></span>
+        </div>
+        <div id="citationBody"></div>
+      </div>
 
-      <details style="margin-top: 14px;">
-        <summary style="cursor:pointer; color: var(--muted); font-size: 0.88rem;">查看完整 Evidence JSON Schema 原始输出</summary>
-        <pre id="raw-json"></pre>
-      </details>
-    </div>
+      <!-- Plugin Evidence Breakdown -->
+      <div class="card">
+        <div class="card-title">
+          <span>分层检测详情（L0 / L1 / L2）</span>
+          <span class="chip" id="pluginCountChip"></span>
+        </div>
+        <div id="evidenceList"></div>
+      </div>
+
+      <!-- Caveats -->
+      <div class="card caveat-box hidden" id="caveatCard">
+        <strong>检测提示与局限性说明</strong>
+        <ul id="caveatList"></ul>
+      </div>
+    </section>
   </div>
 
   <script>
-    let activeTab = 'text';
-    let selectedFile = null;
-    let lastReport = null;
-
-    fetch('/api/health').then(r => r.json()).then(d => {
-      const hw = d.hardware ? d.hardware.recommended_provider.toUpperCase() : 'CPU';
-      const sidecar = d.sidecar_configured
-        ? (d.sidecar_health && d.sidecar_health.ok ? 'Sidecar 在线' : 'Sidecar 不可达')
-        : '纯本地模式';
-      const onnxSessions = typeof d.onnx_cached_sessions === 'number' ? d.onnx_cached_sessions : 0;
-      document.getElementById('health-badge').textContent =
-        `v${d.version} · ${d.plugin_count} 插件 · ${hw} · ONNX(${onnxSessions}) · ${sidecar} · L2 ${d.l2_configured ? '已配置' : '离线待命'}`;
-    }).catch(() => {
-      document.getElementById('health-badge').textContent = 'API 未连接';
-    });
-
-    document.querySelectorAll('.tab').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        activeTab = btn.dataset.tab;
-        document.getElementById('panel-text').classList.toggle('hidden', activeTab !== 'text');
-        document.getElementById('panel-file').classList.toggle('hidden', activeTab !== 'file');
-      });
-    });
-
-    const dropzone = document.getElementById('dropzone');
-    const fileInput = document.getElementById('file-input');
-    dropzone.addEventListener('click', () => fileInput.click());
-    dropzone.addEventListener('dragover', e => { e.preventDefault(); });
-    dropzone.addEventListener('drop', e => {
-      e.preventDefault();
-      if (e.dataTransfer.files[0]) {
-        selectedFile = e.dataTransfer.files[0];
-        document.getElementById('file-label').textContent = `已选择: ${selectedFile.name} (${(selectedFile.size / 1024).toFixed(1)} KB)`;
-      }
-    });
-    fileInput.addEventListener('change', () => {
-      if (fileInput.files[0]) {
-        selectedFile = fileInput.files[0];
-        document.getElementById('file-label').textContent = `已选择: ${selectedFile.name} (${(selectedFile.size / 1024).toFixed(1)} KB)`;
-      }
-    });
-
-    const verdictMap = {
-      verified_ai_signature: ['硬证据确凿：检测到 AI 数字溯源签名', 'v-hard'],
-      likely_ai: ['疑似 AI 生成 (Likely AI)', 'v-ai'],
-      likely_human: ['倾向人类创作 (Likely Human)', 'v-human'],
-      uncertain: ['证据不足 / 不确定区间 (Uncertain)', 'v-uncertain'],
+    const state = {
+      file: null,
+      fileObjectUrl: null,
+      lastReport: null,
+      lastText: '',
+      capturedFrames: [], // { ts, score, dataUrl, flagged }
     };
 
-    document.getElementById('run-btn').addEventListener('click', async () => {
-      const btn = document.getElementById('run-btn');
-      const disableL2 = document.getElementById('opt-offline').checked;
+    const $ = (id) => document.getElementById(id);
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, (m) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[m]);
+    }
+
+    function fmtBytes(n) {
+      if (n < 1024) return n + ' B';
+      if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+      return (n / 1048576).toFixed(2) + ' MB';
+    }
+
+    function inferClientModality(file) {
+      if (!file) return 'text';
+      if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|avif|tiff?)$/i.test(file.name)) return 'image';
+      if (file.type.startsWith('video/') || /\.(mp4|mov|webm|mkv|avi|m4v)$/i.test(file.name)) return 'video';
+      return 'text';
+    }
+
+    async function loadHealth() {
+      try {
+        const res = await fetch('/api/health');
+        const h = await res.json();
+        const hw = h.hardware || {};
+        const sidecarDot = h.sidecar_configured && h.sidecar_health?.ok ? '' : 'amber';
+        $('statusRow').innerHTML = `
+          <span class="pill"><span class="dot"></span> ${esc(hw.recommended_provider || 'cpu').toUpperCase()} · ${h.plugin_count || 0} 插件</span>
+          <span class="pill"><span class="dot ${sidecarDot}"></span> ${h.sidecar_configured ? 'Sidecar 已配置' : '本地零编译模式'}</span>
+        `;
+      } catch {
+        $('statusRow').innerHTML = `<span class="pill"><span class="dot amber"></span> 离线</span>`;
+      }
+    }
+    loadHealth();
+
+    // Dropzone & paste
+    const dropzone = $('dropzone');
+    dropzone.addEventListener('click', () => $('fileInput').click());
+    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      if (e.dataTransfer.files?.length) setSelectedFile(e.dataTransfer.files[0]);
+    });
+    $('fileInput').addEventListener('change', (e) => {
+      if (e.target.files?.length) setSelectedFile(e.target.files[0]);
+    });
+    $('togglePasteBtn').addEventListener('click', () => {
+      $('pasteWrap').classList.toggle('hidden');
+      if (!$('pasteWrap').classList.contains('hidden')) $('textInput').focus();
+    });
+
+    function setSelectedFile(file) {
+      if (state.fileObjectUrl) URL.revokeObjectURL(state.fileObjectUrl);
+      state.file = file;
+      state.fileObjectUrl = URL.createObjectURL(file);
+      const mod = inferClientModality(file);
+      const thumb = mod === 'image'
+        ? `<img src="${state.fileObjectUrl}" alt="preview" />`
+        : mod === 'video'
+          ? `<video src="${state.fileObjectUrl}" muted></video>`
+          : `<div style="width:48px;height:48px;border-radius:10px;background:#dbeafe;color:#1d4ed8;display:grid;place-items:center;font-weight:800;font-size:11px;">${esc((file.name.split('.').pop() || 'TXT').toUpperCase().slice(0, 4))}</div>`;
+      $('filePreview').innerHTML = `
+        ${thumb}
+        <div class="file-meta">
+          <div class="file-name">${esc(file.name)}</div>
+          <div class="file-sub">${mod.toUpperCase()} · ${fmtBytes(file.size)}</div>
+        </div>
+        <button type="button" class="btn btn-secondary" style="padding:5px 10px;font-size:0.78rem;" onclick="clearSelection()">移除</button>
+      `;
+      $('filePreview').classList.remove('hidden');
+      $('errorBox').classList.add('hidden');
+    }
+
+    window.clearSelection = function () {
+      if (state.fileObjectUrl) URL.revokeObjectURL(state.fileObjectUrl);
+      state.file = null;
+      state.fileObjectUrl = null;
+      $('fileInput').value = '';
+      $('filePreview').classList.add('hidden');
+    };
+
+    $('clearBtn').addEventListener('click', () => {
+      window.clearSelection();
+      $('textInput').value = '';
+      $('errorBox').classList.add('hidden');
+      $('resultSection').classList.add('hidden');
+      state.lastReport = null;
+      state.capturedFrames = [];
+    });
+
+    $('analyzeBtn').addEventListener('click', async () => {
+      const btn = $('analyzeBtn');
+      const textVal = $('textInput').value.trim();
+      $('errorBox').classList.add('hidden');
+
+      if (!state.file && !textVal) {
+        $('errorBox').textContent = '请上传文件（Word / PDF / TXT / 代码 / 图片 / 视频）或粘贴文本内容。';
+        $('errorBox').classList.remove('hidden');
+        return;
+      }
+
       btn.disabled = true;
-      btn.textContent = '取证分析中...';
+      btn.innerHTML = `<span class="spinner"></span> 分析中...`;
+      state.capturedFrames = [];
 
       try {
-        let res;
-        if (activeTab === 'text') {
-          const text = document.getElementById('text-input').value;
-          res = await fetch('/api/analyze/text', {
+        let report;
+        if (state.file) {
+          const fd = new FormData();
+          fd.append('file', state.file);
+          fd.append('disableL2', String($('offlineToggle').checked && !$('forceL2Toggle').checked));
+          fd.append('forceL2', String($('forceL2Toggle').checked));
+          const res = await fetch('/api/analyze/file', { method: 'POST', body: fd });
+          report = await res.json();
+          if (!res.ok) throw new Error(report.error || '分析失败');
+          state.lastText = report.document_context?.extracted_text || '';
+        } else {
+          const res = await fetch('/api/analyze/text', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text, options: { disableL2 } }),
+            body: JSON.stringify({
+              text: textVal,
+              options: {
+                disableL2: $('offlineToggle').checked && !$('forceL2Toggle').checked,
+                forceL2: $('forceL2Toggle').checked,
+              },
+            }),
           });
-        } else {
-          if (!selectedFile) throw new Error('请先选择要取证的图像或视频文件');
-          const fd = new FormData();
-          fd.append('file', selectedFile);
-          fd.append('disableL2', String(disableL2));
-          fd.append('l2PromptPreset', document.getElementById('opt-preset').value);
-          res = await fetch('/api/analyze/file', { method: 'POST', body: fd });
+          report = await res.json();
+          if (!res.ok) throw new Error(report.error || '分析失败');
+          state.lastText = textVal;
         }
-
-        const report = await res.json();
-        if (!res.ok) throw new Error(report.error || '分析失败');
+        state.lastReport = report;
         renderReport(report);
       } catch (err) {
-        alert(err.message);
+        $('errorBox').textContent = '分析出错：' + (err?.message || String(err));
+        $('errorBox').classList.remove('hidden');
       } finally {
         btn.disabled = false;
-        btn.textContent = '开始取证分析';
+        btn.textContent = '开始分析';
       }
     });
 
-    document.getElementById('copy-json-btn').addEventListener('click', () => {
-      if (!lastReport) return;
-      navigator.clipboard.writeText(JSON.stringify(lastReport, null, 2));
-      document.getElementById('copy-json-btn').textContent = '已复制';
-      setTimeout(() => { document.getElementById('copy-json-btn').textContent = '复制 Evidence JSON'; }, 1500);
-    });
+    function verdictMeta(verdict) {
+      if (verdict === 'verified_ai_signature') return { cls: 'v-hard', color: '#7c3aed', label: 'VERIFIED AI', headline: '命中硬性 AI 生成溯源证据' };
+      if (verdict === 'likely_ai') return { cls: 'v-ai', color: '#dc2626', label: 'LIKELY AI', headline: '高度疑似 AI 生成或篡改' };
+      if (verdict === 'likely_human') return { cls: 'v-human', color: '#059669', label: 'LIKELY HUMAN', headline: '倾向人类原创 / 真实拍摄' };
+      return { cls: 'v-uncertain', color: '#d97706', label: 'UNCERTAIN', headline: '证据处于不确定区间 / 已拒识' };
+    }
 
-    function renderReport(r) {
-      lastReport = r;
-      document.getElementById('result-card').classList.remove('hidden');
-      const [label, cls] = verdictMap[r.overall_verdict] || [r.overall_verdict, ''];
-      const vt = document.getElementById('verdict-text');
-      vt.textContent = label;
-      vt.className = `verdict-tag ${cls}`;
+    function renderReport(report) {
+      const pct = Math.round((report.calibrated_score || 0) * 100);
+      const vm = verdictMeta(report.overall_verdict);
+      const circ = 2 * Math.PI * 56;
 
-      const pct = (r.calibrated_score * 100).toFixed(1);
-      document.getElementById('verdict-meta').textContent =
-        `校准得分: ${pct}% · 置信度: ${r.confidence} · 总耗时: ${r.total_latency_ms} ms${r.short_circuited ? ' · L0 短路返回' : ''}`;
-      document.getElementById('score-bar').style.width = `${pct}%`;
+      $('gaugeRing').setAttribute('stroke', vm.color);
+      $('gaugeRing').setAttribute('stroke-dashoffset', String(circ * (1 - pct / 100)));
+      $('gaugeVal').textContent = pct + '%';
+      $('gaugeVal').style.color = vm.color;
 
-      const decoupledWrap = document.getElementById('decoupled-bars');
-      if (typeof r.synthetic_generation_score === 'number' || typeof r.local_tampering_score === 'number') {
-        decoupledWrap.classList.remove('hidden');
-        const sPct = typeof r.synthetic_generation_score === 'number' ? (r.synthetic_generation_score * 100).toFixed(1) : null;
-        const tPct = typeof r.local_tampering_score === 'number' ? (r.local_tampering_score * 100).toFixed(1) : null;
-        document.getElementById('synth-val').textContent = sPct !== null ? `${sPct}%` : '-';
-        document.getElementById('synth-bar').style.width = sPct !== null ? `${sPct}%` : '0%';
-        document.getElementById('tamper-val').textContent = tPct !== null ? `${tPct}%` : '未检出';
-        document.getElementById('tamper-bar').style.width = tPct !== null ? `${tPct}%` : '0%';
+      $('verdictBadge').className = 'verdict-badge ' + vm.cls;
+      $('verdictBadge').textContent = vm.label;
+      $('verdictHeadline').textContent = vm.headline;
+
+      $('printMeta').textContent = `任务编号: ${report.task_id} · 模态: ${report.media_type} · 综合评分: ${pct}% (${vm.label}) · 生成时间: ${new Date(report.created_at).toLocaleString('zh-CN')}`;
+
+      const confMap = { high: '高', medium: '中', low: '低' };
+      $('metaStrip').innerHTML = `
+        <span>模态：<strong>${esc(report.media_type.toUpperCase())}</strong></span>
+        <span>置信度：<strong>${confMap[report.confidence] || report.confidence}</strong></span>
+        <span>耗时：<strong>${report.total_latency_ms} ms</strong></span>
+        <span>任务 ID：<code>${esc(report.task_id.slice(0, 8))}</code></span>
+      `;
+
+      const synthPct = Math.round(((report.synthetic_generation_score ?? report.calibrated_score) || 0) * 100);
+      const tamperPct = typeof report.local_tampering_score === 'number' ? Math.round(report.local_tampering_score * 100) : null;
+      $('scoreBars').innerHTML = `
+        <div>
+          <div class="mini-bar-label"><span>全局 AI 合成概率</span><span>${synthPct}%</span></div>
+          <div class="track"><div class="track-fill" style="width:${synthPct}%;background:${synthPct > 65 ? '#dc2626' : synthPct < 35 ? '#059669' : '#d97706'}"></div></div>
+        </div>
+        ${tamperPct !== null ? `
+        <div>
+          <div class="mini-bar-label"><span>局部篡改 / 重绘风险</span><span>${tamperPct}%</span></div>
+          <div class="track"><div class="track-fill" style="width:${tamperPct}%;background:${tamperPct >= 65 ? '#dc2626' : '#d97706'}"></div></div>
+        </div>` : ''}
+      `;
+
+      renderCitations(report);
+      renderEvidences(report);
+
+      const caveats = report.caveats || [];
+      const docWarns = report.document_context?.warnings || [];
+      const allCaveats = [...new Set([...docWarns, ...caveats])];
+      if (allCaveats.length > 0) {
+        $('caveatList').innerHTML = allCaveats.map((c) => `<li>${esc(c)}</li>`).join('');
+        $('caveatCard').classList.remove('hidden');
       } else {
-        decoupledWrap.classList.add('hidden');
+        $('caveatCard').classList.add('hidden');
       }
 
-      const cavBox = document.getElementById('caveats-box');
-      if (r.caveats && r.caveats.length > 0) {
-        cavBox.classList.remove('hidden');
-        cavBox.innerHTML = '<strong>风控与局限性提示：</strong><ul style="margin:6px 0 0 18px;padding:0;">' +
-          r.caveats.map(c => `<li>${escapeHtml(c)}</li>`).join('') + '</ul>';
-      } else {
-        cavBox.classList.add('hidden');
-      }
+      $('resultSection').classList.remove('hidden');
+      $('resultSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
 
-      const timelineBox = document.getElementById('timeline-box');
-      const allTimestamps = (r.evidences || []).flatMap(ev => (ev.artifacts && ev.artifacts.timestamps_sec) || []);
-      if (allTimestamps.length > 0) {
-        timelineBox.classList.remove('hidden');
-        timelineBox.innerHTML = '<strong>视频异常关键帧时间轴 (Anomaly Timeline)：</strong>' +
-          '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">' +
-          allTimestamps.map(ts => `<span class="layer-pill" style="background:#5c2424;color:#fecaca;">${ts}s</span>`).join('') +
-          '</div>';
-      } else {
-        timelineBox.classList.add('hidden');
+    function highlightMarkers(text, markers) {
+      let html = esc(text);
+      for (const m of markers) {
+        if (!m) continue;
+        const safe = esc(m).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        html = html.replace(new RegExp(safe, 'gi'), (hit) => `<mark class="hl">${hit}</mark>`);
       }
+      return html;
+    }
 
-      const list = document.getElementById('evidences-list');
-      list.innerHTML = r.evidences.map(ev => {
-        const score = ev.abstained || ev.raw_score === null ? '拒识 / 中性' : `${(ev.raw_score * 100).toFixed(1)}%`;
-        const bboxes = (ev.artifacts && ev.artifacts.bounding_boxes) || [];
-        const bboxHtml = bboxes.length > 0
-          ? `<div class="refs" style="color:#d8b4fe;">疑似篡改区域 (${bboxes.length}): ${bboxes.map(b => `${escapeHtml(b.label || 'tampered')} [${b.x},${b.y},${b.width}×${b.height}]`).join(' · ')}</div>`
-          : '';
-        const refsHtml = (ev.references && ev.references.length > 0)
-          ? `<div class="refs">学术/标准参考: ${ev.references.map(ref =>
-              `<a href="${escapeHtml(ref.url)}" target="_blank" rel="noopener">${escapeHtml(ref.id)} (${escapeHtml(ref.venue)}, ${ref.year})</a>`
-            ).join(' · ')}</div>`
-          : '';
-        return `
-          <div class="ev-item">
-            <div class="ev-head">
-              <div><span class="layer-pill">${escapeHtml(ev.layer)}</span><strong>${escapeHtml(ev.plugin_id)}</strong></div>
-              <div style="color:var(--muted);font-size:0.85rem;">${score} · ${ev.latency_ms} ms</div>
-            </div>
-            <div style="font-size:0.9rem;">${escapeHtml(ev.summary)}</div>
-            ${bboxHtml}
-            ${refsHtml}
+    function renderCitations(report) {
+      const body = $('citationBody');
+      if (report.media_type === 'text') {
+        const docCtx = report.document_context;
+        const isCode = docCtx?.format === 'code' || report.evidences.some((e) => e.artifacts?.metadata_fields?.abstain_reason === 'source_code');
+        const markers = report.evidences.flatMap((e) => e.artifacts?.metadata_fields?.matched_discourse_markers || []);
+        const rawParas = docCtx?.paragraphs?.length
+          ? docCtx.paragraphs
+          : (state.lastText || '').replace(/\r\n/g, '\n').split(/\n{2,}|\n/).map((s) => s.trim()).filter(Boolean);
+
+        $('citationTitle').textContent = isCode ? '代码引用视图（防误报拒识）' : `文本段落与特征引用（${(docCtx?.format || 'txt').toUpperCase()}）`;
+        const pills = [];
+        const paraHtml = rawParas.map((p, idx) => {
+          const hits = markers.filter((m) => p.toLowerCase().includes(m.toLowerCase()));
+          if (hits.length > 0) {
+            pills.push(`<button type="button" class="cite-pill" onclick="focusPara(${idx})">¶${idx + 1} · 命中 ${hits.length} 处特征</button>`);
+          }
+          return `<div class="para-row ${hits.length ? 'flagged' : ''}" id="para-${idx}">
+            <div class="para-num">${isCode ? 'L' : '¶'}${idx + 1}</div>
+            <div class="para-text ${isCode ? 'code-view' : ''}">${isCode ? esc(p) : highlightMarkers(p, hits)}</div>
           </div>`;
+        }).join('');
+
+        $('citationCount').textContent = `${rawParas.length} ${isCode ? '行' : '段'} · ${pills.length} 处引用`;
+        body.innerHTML = `
+          ${pills.length ? `<div class="citation-pills no-print">${pills.join('')}</div>` : ''}
+          <div class="para-list">${paraHtml || '<div style="padding:18px;color:var(--muted);">未提取到可显示的文本段落。</div>'}</div>
+        `;
+      } else if (report.media_type === 'image') {
+        const boxes = report.evidences.flatMap((e) => e.artifacts?.bounding_boxes || []);
+        const signals = report.evidences.flatMap((e) => e.artifacts?.metadata_fields?.signals || []);
+        $('citationTitle').textContent = '图像取证与异常区域定位';
+        $('citationCount').textContent = `${boxes.length} 处区域 · ${signals.length} 条信号`;
+        const overlay = boxes.map((b, i) => `
+          <div class="bbox" data-idx="${i}" style="left:${b.x * 100}%;top:${b.y * 100}%;width:${b.width * 100}%;height:${b.height * 100}%;">
+            <span class="bbox-tag">#${i + 1} ${esc(b.label || '异常')} ${b.score ? Math.round(b.score * 100) + '%' : ''}</span>
+          </div>
+        `).join('');
+        body.innerHTML = `
+          <div style="text-align:center;">
+            <div class="media-stage">
+              ${state.fileObjectUrl ? `<img src="${state.fileObjectUrl}" alt="analyzed image" />` : '<div style="padding:40px;color:#fff;">无预览图</div>'}
+              ${overlay}
+            </div>
+          </div>
+          ${signals.length ? `<div class="signal-chips">${signals.map((s) => `<span class="chip" style="background:var(--amber-soft);color:#92400e;border-color:#fde68a;">${esc(s)}</span>`).join('')}</div>` : '<p style="font-size:0.84rem;color:var(--muted);margin:12px 0 0;">未检出明显分辨率桶或局部篡改矩形框。</p>'}
+        `;
+      } else {
+        const vidEv = report.evidences.find((e) => e.artifacts?.metadata_fields?.frame_timeline) || report.evidences[0];
+        const timeline = vidEv?.artifacts?.metadata_fields?.frame_timeline || [];
+        const flagged = new Set(report.evidences.flatMap((e) => e.artifacts?.timestamps_sec || []));
+        const samples = timeline.length ? timeline : Array.from(flagged).map((t, i) => ({ frameIndex: i, timestampSec: t, score: report.calibrated_score }));
+        $('citationTitle').textContent = '视频关键帧与异常时间轴引用';
+        $('citationCount').textContent = `${samples.length} 个抽样帧 · ${flagged.size} 处异常`;
+        body.innerHTML = `
+          ${state.fileObjectUrl ? `<video id="resultVideo" class="video-player" src="${state.fileObjectUrl}" controls preload="metadata"></video>` : ''}
+          <div class="frame-grid" id="frameGrid">
+            ${samples.map((s, i) => {
+              const isFlag = flagged.has(s.timestampSec) || s.score >= 0.58;
+              return `<div class="frame-card ${isFlag ? 'flagged' : ''}" onclick="seekFrame(${s.timestampSec})">
+                <img id="frame-img-${i}" alt="frame ${s.timestampSec}s" />
+                <div class="frame-cap"><span>${s.timestampSec.toFixed(1)}s</span><span style="color:${isFlag ? 'var(--red)' : 'var(--muted)'}">${Math.round(s.score * 100)}%</span></div>
+              </div>`;
+            }).join('')}
+          </div>
+          ${!samples.length ? '<p style="font-size:0.84rem;color:var(--muted);margin:12px 0 0;">未获取到关键帧时间轴（本地未安装 ffmpeg 或视频过短）。</p>' : ''}
+        `;
+        if (state.fileObjectUrl && samples.length) captureVideoFrames(samples, flagged);
+      }
+    }
+
+    window.focusPara = function (idx) {
+      const el = $('para-' + idx);
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.classList.add('pulse');
+      setTimeout(() => el.classList.remove('pulse'), 1400);
+    };
+
+    window.seekFrame = function (ts) {
+      const v = $('resultVideo');
+      if (!v) return;
+      v.currentTime = ts;
+      v.play().catch(() => {});
+    };
+
+    async function captureVideoFrames(samples, flagged) {
+      const video = document.createElement('video');
+      video.muted = true;
+      video.src = state.fileObjectUrl;
+      await new Promise((res) => { video.onloadedmetadata = res; video.onerror = res; });
+      if (!video.videoWidth) return;
+      const canvas = document.createElement('canvas');
+      canvas.width = 320;
+      canvas.height = Math.round((video.videoHeight / video.videoWidth) * 320) || 180;
+      const ctx = canvas.getContext('2d');
+      for (let i = 0; i < samples.length; i++) {
+        const ts = Math.min(samples[i].timestampSec, Math.max(0, (video.duration || 1) - 0.1));
+        video.currentTime = ts;
+        await new Promise((res) => { video.onseeked = res; setTimeout(res, 600); });
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+        const imgEl = $('frame-img-' + i);
+        if (imgEl) imgEl.src = dataUrl;
+        state.capturedFrames.push({ ts: samples[i].timestampSec, score: samples[i].score, dataUrl, flagged: flagged.has(samples[i].timestampSec) });
+      }
+    }
+
+    function renderEvidences(report) {
+      const list = report.evidences || [];
+      $('pluginCountChip').textContent = `${list.length} 项证据`;
+      $('evidenceList').innerHTML = list.map((ev) => {
+        const scoreStr = ev.abstained || ev.raw_score === null ? '已拒识' : `${(ev.raw_score * 100).toFixed(1)}%`;
+        const refs = (ev.references || []).map((r) => `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)} (${esc(r.venue)}, ${r.year})</a>`).join(' · ');
+        return `<div class="ev-card">
+          <div class="ev-top">
+            <div><span class="layer-tag ${esc(ev.layer)}">${esc(ev.layer)}</span><strong>${esc(ev.plugin_id)}</strong></div>
+            <div class="ev-score">${scoreStr} <span style="font-size:0.76rem;color:var(--muted);font-weight:500;">· 可信度 ${Math.round((ev.reliability || 0) * 100)}% · ${ev.latency_ms}ms</span></div>
+          </div>
+          <div class="ev-summary">${esc(ev.summary)}</div>
+          ${refs ? `<div class="ev-refs">学术依据：${refs}</div>` : ''}
+        </div>`;
       }).join('');
-
-      document.getElementById('raw-json').textContent = JSON.stringify(r, null, 2);
     }
 
-    function escapeHtml(s) {
-      return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    function buildMarkdown(report) {
+      const lines = [
+        `# VeriTrace Open 数字内容取证报告`,
+        ``,
+        `## 1. 基本信息`,
+        ``,
+        `| 字段 | 值 |`,
+        `| --- | --- |`,
+        `| 任务编号 | \`${report.task_id}\` |`,
+        `| 生成时间 | ${report.created_at} |`,
+        `| 媒体模态 | \`${report.media_type}\` |`,
+        `| 综合判定 | **${report.overall_verdict}** |`,
+        `| 综合校准分 | **${(report.calibrated_score * 100).toFixed(1)}%** |`,
+        `| 全局 AI 合成概率 | ${((report.synthetic_generation_score ?? report.calibrated_score) * 100).toFixed(1)}% |`,
+        ...(typeof report.local_tampering_score === 'number'
+          ? [`| 局部篡改风险 | ${(report.local_tampering_score * 100).toFixed(1)}% |`]
+          : []),
+        `| 置信度 | \`${report.confidence}\` |`,
+        `| 总耗时 | ${report.total_latency_ms} ms |`,
+        ``,
+        `## 2. 证据引用与定位`,
+        ``,
+      ];
+
+      if (report.media_type === 'text') {
+        const markers = report.evidences.flatMap((e) => e.artifacts?.metadata_fields?.matched_discourse_markers || []);
+        const paras = report.document_context?.paragraphs?.length
+          ? report.document_context.paragraphs
+          : (state.lastText || '').split(/\n{2,}|\n/).map((s) => s.trim()).filter(Boolean);
+        const flaggedParas = paras.map((p, i) => ({ p, i, hits: markers.filter((m) => p.toLowerCase().includes(m.toLowerCase())) })).filter((x) => x.hits.length > 0);
+        if (flaggedParas.length) {
+          for (const fp of flaggedParas) {
+            lines.push(`- **¶${fp.i + 1}**（命中特征：${fp.hits.join('、')}）`);
+            lines.push(`  > ${fp.p.replace(/\n/g, ' ')}`);
+          }
+        } else {
+          lines.push(`- 共分析 ${paras.length} 段文本，未命中显著高频模板词。`);
+        }
+      } else if (report.media_type === 'image') {
+        const boxes = report.evidences.flatMap((e) => e.artifacts?.bounding_boxes || []);
+        const signals = report.evidences.flatMap((e) => e.artifacts?.metadata_fields?.signals || []);
+        if (boxes.length) {
+          boxes.forEach((b, i) => lines.push(`- **区域 #${i + 1}**：\`${b.label || 'anomaly'}\` (${(b.x * 100).toFixed(0)}%, ${(b.y * 100).toFixed(0)}%, ${(b.width * 100).toFixed(0)}%×${(b.height * 100).toFixed(0)}%) — 评分 ${((b.score || 0) * 100).toFixed(1)}%`));
+        }
+        if (signals.length) signals.forEach((s) => lines.push(`- 信号：${s}`));
+        if (!boxes.length && !signals.length) lines.push(`- 未检出显著局部异常框或结构信号。`);
+      } else {
+        const timestamps = report.evidences.flatMap((e) => e.artifacts?.timestamps_sec || []);
+        if (timestamps.length) {
+          lines.push(`- 异常时间戳：${timestamps.map((t) => `\`${t}s\``).join('、')}`);
+        } else {
+          lines.push(`- 未标记显著异常时间点。`);
+        }
+      }
+
+      lines.push(``, `## 3. 分层插件检测详情`, ``, `| 层级 | 插件 ID | 原始分 | 可信度 | 耗时 | 摘要 |`, `| --- | --- | ---: | ---: | ---: | --- |`);
+      for (const ev of report.evidences || []) {
+        const sc = ev.abstained || ev.raw_score === null ? 'ABSTAINED' : `${(ev.raw_score * 100).toFixed(1)}%`;
+        lines.push(`| ${ev.layer} | \`${ev.plugin_id}\` | ${sc} | ${Math.round((ev.reliability || 0) * 100)}% | ${ev.latency_ms}ms | ${ev.summary.replace(/\|/g, '/')} |`);
+      }
+
+      const refs = [];
+      const seen = new Set();
+      for (const ev of report.evidences || []) {
+        for (const r of ev.references || []) {
+          if (!seen.has(r.id)) { seen.add(r.id); refs.push(r); }
+        }
+      }
+      if (refs.length) {
+        lines.push(``, `## 4. 学术参考文献`, ``);
+        for (const r of refs) {
+          lines.push(`- ${r.authors} (${r.year}). *${r.title}*. ${r.venue}. ${r.url}`);
+        }
+      }
+      if (report.caveats?.length) {
+        lines.push(``, `## 5. 局限性与提示`, ``);
+        for (const c of report.caveats) lines.push(`- ${c}`);
+      }
+      return lines.join('\n') + '\n';
     }
+
+    $('exportMdBtn').addEventListener('click', () => {
+      if (!state.lastReport) return;
+      const md = buildMarkdown(state.lastReport);
+      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `veritrace-open-report-${state.lastReport.task_id.slice(0, 8)}.md`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    $('exportPdfBtn').addEventListener('click', () => {
+      if (!state.lastReport) return;
+      window.print();
+    });
   </script>
 </body>
 </html>

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
   aggregateFrameScores,
@@ -16,6 +17,7 @@ import {
   detectPrimaryTextScript,
   encodeTextForOnnx,
   EvidenceReportSchema,
+  extractDocumentText,
   HfTokenizer,
   isLikelySourceCode,
   L2_IMAGE_PROMPT_TEMPLATES,
@@ -490,5 +492,73 @@ export async function loadData(path: string): Promise<string> {
     expect(uniTrunc.inputIds.length).toBe(5);
     expect(uniTrunc.inputIds[0]).toBe(1);
     expect(uniTrunc.inputIds[4]).toBe(2);
+  });
+
+  it('extracts text from synthetic .docx ZIP, FlateDecode .pdf, and code files via API', async () => {
+    // Minimal stored (method=0) ZIP containing word/document.xml
+    const xml = Buffer.from(
+      '<?xml version="1.0"?><w:document><w:body><w:p><w:r><w:t>综上所述，这段 Word 文档正文用于测试提取链路是否正常。</w:t></w:r></w:p><w:p><w:r><w:t>值得注意的是，第二段也应被正确引用并带段落编号。</w:t></w:r></w:p></w:body></w:document>',
+      'utf8',
+    );
+    const nameBuf = Buffer.from('word/document.xml', 'utf8');
+    const local = Buffer.alloc(30 + nameBuf.length + xml.length);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(nameBuf.length, 26);
+    local.writeUInt32LE(xml.length, 18);
+    local.writeUInt32LE(xml.length, 22);
+    nameBuf.copy(local, 30);
+    xml.copy(local, 30 + nameBuf.length);
+
+    const cd = Buffer.alloc(46 + nameBuf.length);
+    cd.writeUInt32LE(0x02014b50, 0);
+    cd.writeUInt16LE(20, 4);
+    cd.writeUInt16LE(20, 6);
+    cd.writeUInt32LE(xml.length, 20);
+    cd.writeUInt32LE(xml.length, 24);
+    cd.writeUInt16LE(nameBuf.length, 28);
+    cd.writeUInt32LE(0, 42);
+    nameBuf.copy(cd, 46);
+
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(1, 8);
+    eocd.writeUInt16LE(1, 10);
+    eocd.writeUInt32LE(cd.length, 12);
+    eocd.writeUInt32LE(local.length, 16);
+
+    const docxBuf = Buffer.concat([local, cd, eocd]);
+    const docxRes = extractDocumentText(docxBuf, 'sample.docx');
+    expect(docxRes.format).toBe('docx');
+    expect(docxRes.paragraphs.length).toBe(2);
+    expect(docxRes.text).toContain('综上所述');
+
+    // Minimal FlateDecode PDF content stream
+    const streamData = deflateSync(
+      Buffer.from('BT /F1 12 Tf (In conclusion, this PDF text stream verifies extraction.) Tj ET', 'latin1'),
+    );
+    const pdfBuf = Buffer.concat([
+      Buffer.from(`%PDF-1.4\n1 0 obj << /Length ${streamData.length} /Filter /FlateDecode >>\nstream\n`, 'latin1'),
+      streamData,
+      Buffer.from('\nendstream\nendobj\n%%EOF', 'latin1'),
+    ]);
+    const pdfRes = extractDocumentText(pdfBuf, 'report.pdf');
+    expect(pdfRes.format).toBe('pdf');
+    expect(pdfRes.text).toContain('In conclusion, this PDF text stream');
+
+    // Code file classification
+    const codeRes = extractDocumentText(Buffer.from('export const x = 1;\n', 'utf8'), 'app.ts');
+    expect(codeRes.format).toBe('code');
+
+    // /api/analyze/file returns document_context for .docx
+    const app = createVeriTraceApp();
+    const form = new FormData();
+    form.append('file', new File([docxBuf], 'sample.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
+    form.append('disableL2', 'true');
+    const res = await app.request('/api/analyze/file', { method: 'POST', body: form });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { document_context?: { format: string; paragraphs: string[] } };
+    expect(body.document_context?.format).toBe('docx');
+    expect(body.document_context?.paragraphs.length).toBe(2);
   });
 });

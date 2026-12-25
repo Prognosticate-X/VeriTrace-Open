@@ -13,6 +13,7 @@ import {
   defaultOnnxSessionManager,
   defaultSidecarClient,
   DESKLIB_ONNX_ASSET,
+  extractDocumentText,
   MPU_EN_ONNX_ASSET,
   MPU_ZH_ONNX_ASSET,
   probeHardwareCapabilities,
@@ -71,6 +72,9 @@ export function createVeriTraceApp(
 ): Hono {
   const app = new Hono();
   const publicDir = resolvePublicDir();
+  for (const asset of DEFAULT_ONNX_ASSETS) {
+    engine.assetManager.registerAsset(asset);
+  }
 
   app.use('/api/*', cors());
 
@@ -193,17 +197,39 @@ export function createVeriTraceApp(
         l2PromptPreset,
       };
 
+      let extractedContext: {
+        file_name: string;
+        format: string;
+        extracted_text: string;
+        paragraphs: string[];
+        warnings: string[];
+      } | undefined;
+      let textContent: string | undefined;
+      if (mediaType === 'text') {
+        const extracted = extractDocumentText(buffer, file.name, file.type || undefined);
+        textContent = extracted.text;
+        extractedContext = {
+          file_name: file.name,
+          format: extracted.format,
+          extracted_text: extracted.text,
+          paragraphs: extracted.paragraphs,
+          warnings: extracted.warnings,
+        };
+      }
+
       const report = await engine.orchestrator.analyze(
         {
           mediaType,
           buffer,
-          text: mediaType === 'text' ? buffer.toString('utf8') : undefined,
+          text: textContent,
           fileName: file.name,
           mimeType: file.type || undefined,
         },
         options,
       );
-      return c.json(report);
+      return c.json(
+        extractedContext ? { ...report, document_context: extractedContext } : report,
+      );
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       return c.json({ error: message }, 500);
