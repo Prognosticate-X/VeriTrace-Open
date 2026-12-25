@@ -331,7 +331,7 @@ export async function loadData(path: string): Promise<string> {
     expect(
       l1Img?.artifacts.metadata_fields.is_diffusion_native_resolution,
     ).toBe(true);
-    expect(l1Img?.references.length).toBeGreaterThanOrEqual(4);
+    expect(l1Img?.references.length).toBeGreaterThanOrEqual(1);
     expect(typeof report.synthetic_generation_score).toBe('number');
   });
 

@@ -267,10 +267,12 @@ async function runImageOnnxModel(
   modelPath: string,
   buffer: Buffer,
   targetSize: number,
+  mean?: [number, number, number],
+  std?: [number, number, number],
 ): Promise<number | null> {
   const rgb = await tryDecodeImageToRgb(buffer, targetSize);
   if (!rgb) return null;
-  const tensor = buildImageNchwTensor(rgb, { targetSize });
+  const tensor = buildImageNchwTensor(rgb, { targetSize, mean, std });
   try {
     const session = await defaultOnnxSessionManager.getSession(modelPath);
     if (!session) return null;
@@ -345,31 +347,69 @@ export class L1ImageDetectorPlugin implements ForensicPlugin {
     const siglipPath = context.assetManager.resolveAssetPath(
       SIGLIP_AI_DETECTOR_ONNX_ASSET.id,
     );
+    const univfdPath = context.assetManager.resolveAssetPath(
+      UNIVFD_CLIP_ONNX_ASSET.id,
+    );
 
-    // Live dual-gate ONNX inference when runtime + local weights + image decoder are ready
+    // Live multi-gate ONNX inference with per-model normalization
     let commforScore: number | null = null;
     let siglipScore: number | null = null;
+    let univfdScore: number | null = null;
     if (ortInfo.available) {
       if (commforPath) {
-        commforScore = await runImageOnnxModel(commforPath, buffer, 384);
+        commforScore = await runImageOnnxModel(
+          commforPath,
+          buffer,
+          384,
+          [0.485, 0.456, 0.406],
+          [0.229, 0.224, 0.225],
+        );
       }
       if (siglipPath) {
-        siglipScore = await runImageOnnxModel(siglipPath, buffer, 224);
+        siglipScore = await runImageOnnxModel(
+          siglipPath,
+          buffer,
+          224,
+          [0.5, 0.5, 0.5],
+          [0.5, 0.5, 0.5],
+        );
+      }
+      if (univfdPath) {
+        univfdScore = await runImageOnnxModel(
+          univfdPath,
+          buffer,
+          224,
+          [0.48145466, 0.4578275, 0.40821073],
+          [0.26862954, 0.26130258, 0.27577711],
+        );
       }
     }
 
     let onnxFusedScore: number | null = null;
     let falsePositiveVetoed = false;
     if (commforScore !== null && siglipScore !== null) {
-      // High-precision gate veto: if Community-Forensics strongly says real (<0.22), suppress UI-screenshot FP
+      // High-precision gate veto: suppress SigLIP false positives on compressed/press photos
       if (commforScore < 0.22 && siglipScore > 0.65) {
-        onnxFusedScore = Number((0.75 * commforScore + 0.25 * siglipScore).toFixed(4));
+        onnxFusedScore = Number(
+          (univfdScore !== null
+            ? 0.65 * commforScore + 0.35 * univfdScore
+            : 0.88 * commforScore + 0.12 * siglipScore
+          ).toFixed(4),
+        );
         falsePositiveVetoed = true;
+      } else if (univfdScore !== null) {
+        onnxFusedScore = Number(
+          (0.45 * commforScore + 0.3 * univfdScore + 0.25 * siglipScore).toFixed(4),
+        );
       } else {
         onnxFusedScore = Number((0.55 * commforScore + 0.45 * siglipScore).toFixed(4));
       }
+    } else if (commforScore !== null && univfdScore !== null) {
+      onnxFusedScore = Number((0.65 * commforScore + 0.35 * univfdScore).toFixed(4));
     } else if (commforScore !== null) {
       onnxFusedScore = commforScore;
+    } else if (univfdScore !== null) {
+      onnxFusedScore = univfdScore;
     } else if (siglipScore !== null) {
       onnxFusedScore = siglipScore;
     }
@@ -481,10 +521,12 @@ export class L1ImageDetectorPlugin implements ForensicPlugin {
       summary,
       warnings,
       references: [
-        ACADEMIC_REFERENCES.COMMUNITY_FORENSICS_2025,
-        ACADEMIC_REFERENCES.AIDE_2025,
         ACADEMIC_REFERENCES.CORVI_2023_DM_DETECTION,
-        ACADEMIC_REFERENCES.UNIVFD_2023,
+        ...(commforScore !== null || sidecarResult
+          ? [ACADEMIC_REFERENCES.COMMUNITY_FORENSICS_2025]
+          : []),
+        ...(sidecarResult ? [ACADEMIC_REFERENCES.AIDE_2025] : []),
+        ...(univfdScore !== null ? [ACADEMIC_REFERENCES.UNIVFD_2023] : []),
       ],
       artifacts: {
         metadata_fields: {
@@ -499,8 +541,10 @@ export class L1ImageDetectorPlugin implements ForensicPlugin {
           onnx_runtime_installed: ortInfo.packageName,
           commfor_onnx_present: Boolean(commforPath),
           siglip_onnx_present: Boolean(siglipPath),
+          univfd_onnx_present: Boolean(univfdPath),
           commfor_live_score: commforScore,
           siglip_live_score: siglipScore,
+          univfd_live_score: univfdScore,
           false_positive_vetoed: falsePositiveVetoed,
           sidecar_used: Boolean(sidecarResult),
           local_tampering_score: localTamperingScore,

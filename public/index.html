@@ -342,6 +342,18 @@
       </div>
     </header>
 
+    <!-- Explicit warning shown when no neural model (ONNX or GPU Sidecar) is active -->
+    <div id="noModelBanner" class="caveat-box hidden no-print" style="margin-bottom:18px;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;">
+      <div>
+        <strong>⚠️ 当前处于无模型启发式基线模式（未运行神经网络检测）</strong>
+        <div style="margin-top:4px;font-size:0.82rem;">
+          未检测到已启动的 GPU Sidecar 或本地 ONNX 模型，结果仅基于元数据、压缩特征与文本统计规则，无法替代真实深度学习取证。<br />
+          推荐运行根目录的 <code>.\start_open_gpu.ps1</code> 一键拉起 GPU Sidecar + Open 工作台（或配置 <code>VERITRACE_CACHE_DIR</code>）。
+        </div>
+      </div>
+      <button type="button" class="link-btn" style="color:#92400e;flex-shrink:0;" onclick="document.getElementById('noModelBanner').classList.add('hidden')">忽略</button>
+    </div>
+
     <!-- Simple Unified Input Card -->
     <section class="card" id="inputCard">
       <div class="dropzone" id="dropzone">
@@ -408,7 +420,10 @@
           </div>
 
           <div>
-            <div id="verdictBadge" class="verdict-badge v-uncertain">UNCERTAIN</div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+              <div id="verdictBadge" class="verdict-badge v-uncertain" style="margin-bottom:0;">UNCERTAIN</div>
+              <span id="enginePill" class="chip"></span>
+            </div>
             <h2 id="verdictHeadline" class="hero-headline">分析完成</h2>
             <div class="meta-strip" id="metaStrip"></div>
             <div class="score-bars" id="scoreBars"></div>
@@ -499,8 +514,14 @@
         $('statusRow').innerHTML = `
           ${state.isTauri ? `<span class="pill" style="background:var(--accent-soft);border-color:#bfdbfe;color:var(--accent);">Desktop · Tauri v2</span>` : ''}
           <span class="pill"><span class="dot"></span> ${esc(hw.recommended_provider || 'cpu').toUpperCase()} · ${h.plugin_count || 0} 插件</span>
-          <span class="pill"><span class="dot ${sidecarDot}"></span> ${h.sidecar_configured ? 'Sidecar 已配置' : '本地零编译模式'}</span>
+          <span class="pill"><span class="dot ${sidecarDot}"></span> ${h.sidecar_configured && h.sidecar_health?.ok ? 'GPU Sidecar 在线' : h.sidecar_configured ? 'Sidecar 未响应' : '无模型基线模式'}</span>
         `;
+        const hasRealBackend = Boolean(h.sidecar_configured && h.sidecar_health?.ok) || Boolean(hw.onnx_runtime && h.onnx_cached_sessions > 0);
+        if (!hasRealBackend) {
+          $('noModelBanner').classList.remove('hidden');
+        } else {
+          $('noModelBanner').classList.add('hidden');
+        }
       } catch {
         $('statusRow').innerHTML = `<span class="pill"><span class="dot amber"></span> 离线</span>`;
       }
@@ -636,6 +657,23 @@
 
       $('verdictBadge').className = 'verdict-badge ' + vm.cls;
       $('verdictBadge').textContent = vm.label;
+      const backends = (report.evidences || []).map((e) => e.artifacts?.metadata_fields?.inference_backend).filter(Boolean);
+      const enginePill = $('enginePill');
+      if (backends.includes('onnx') && backends.includes('sidecar')) {
+        enginePill.textContent = 'ONNX + GPU Sidecar 真实推理';
+        enginePill.style.cssText = 'background:var(--green-soft);color:var(--green);border-color:#a7f3d0;';
+      } else if (backends.includes('sidecar')) {
+        enginePill.textContent = 'GPU Sidecar 真实模型推理';
+        enginePill.style.cssText = 'background:var(--green-soft);color:var(--green);border-color:#a7f3d0;';
+      } else if (backends.includes('onnx')) {
+        enginePill.textContent = '本地 ONNX 真实模型推理';
+        enginePill.style.cssText = 'background:var(--green-soft);color:var(--green);border-color:#a7f3d0;';
+      } else if (backends.includes('heuristic')) {
+        enginePill.textContent = '⚠️ 仅启发式基线 · 未运行神经网络';
+        enginePill.style.cssText = 'background:var(--amber-soft);color:#92400e;border-color:#fde68a;';
+      } else {
+        enginePill.textContent = '';
+      }
       $('verdictHeadline').textContent = vm.headline;
 
       $('printMeta').textContent = `任务编号: ${report.task_id} · 模态: ${report.media_type} · 综合评分: ${pct}% (${vm.label}) · 生成时间: ${new Date(report.created_at).toLocaleString('zh-CN')}`;
@@ -815,6 +853,12 @@
     }
 
     function buildMarkdown(report) {
+      const backends = (report.evidences || []).map((e) => e.artifacts?.metadata_fields?.inference_backend).filter(Boolean);
+      const engineLabel = backends.includes('sidecar') || backends.includes('onnx')
+        ? backends.join(' + ')
+        : backends.includes('heuristic')
+          ? 'heuristic (未加载神经网络模型)'
+          : 'none';
       const lines = [
         `# VeriTrace Open 数字内容取证报告`,
         ``,
@@ -825,6 +869,7 @@
         `| 任务编号 | \`${report.task_id}\` |`,
         `| 生成时间 | ${report.created_at} |`,
         `| 媒体模态 | \`${report.media_type}\` |`,
+        `| 推理引擎 | \`${engineLabel}\` |`,
         `| 综合判定 | **${report.overall_verdict}** |`,
         `| 综合校准分 | **${(report.calibrated_score * 100).toFixed(1)}%** |`,
         `| 全局 AI 合成概率 | ${((report.synthetic_generation_score ?? report.calibrated_score) * 100).toFixed(1)}% |`,
