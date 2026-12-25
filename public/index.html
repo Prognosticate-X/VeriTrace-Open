@@ -454,9 +454,21 @@
       lastReport: null,
       lastText: '',
       capturedFrames: [], // { ts, score, dataUrl, flagged }
+      apiBase: '',
+      isTauri: Boolean(window.__TAURI_INTERNALS__),
     };
 
     const $ = (id) => document.getElementById(id);
+
+    async function initRuntimeBridge() {
+      if (state.isTauri) {
+        try {
+          state.apiBase = await window.__TAURI_INTERNALS__.invoke('get_backend_url');
+        } catch {
+          state.apiBase = 'http://127.0.0.1:3456';
+        }
+      }
+    }
 
     function esc(s) {
       return String(s ?? '').replace(/[&<>"']/g, (m) => ({
@@ -479,11 +491,13 @@
 
     async function loadHealth() {
       try {
-        const res = await fetch('/api/health');
+        await initRuntimeBridge();
+        const res = await fetch(`${state.apiBase}/api/health`);
         const h = await res.json();
         const hw = h.hardware || {};
         const sidecarDot = h.sidecar_configured && h.sidecar_health?.ok ? '' : 'amber';
         $('statusRow').innerHTML = `
+          ${state.isTauri ? `<span class="pill" style="background:var(--accent-soft);border-color:#bfdbfe;color:var(--accent);">Desktop · Tauri v2</span>` : ''}
           <span class="pill"><span class="dot"></span> ${esc(hw.recommended_provider || 'cpu').toUpperCase()} · ${h.plugin_count || 0} 插件</span>
           <span class="pill"><span class="dot ${sidecarDot}"></span> ${h.sidecar_configured ? 'Sidecar 已配置' : '本地零编译模式'}</span>
         `;
@@ -572,12 +586,12 @@
           fd.append('file', state.file);
           fd.append('disableL2', String($('offlineToggle').checked && !$('forceL2Toggle').checked));
           fd.append('forceL2', String($('forceL2Toggle').checked));
-          const res = await fetch('/api/analyze/file', { method: 'POST', body: fd });
+          const res = await fetch(`${state.apiBase}/api/analyze/file`, { method: 'POST', body: fd });
           report = await res.json();
           if (!res.ok) throw new Error(report.error || '分析失败');
           state.lastText = report.document_context?.extracted_text || '';
         } else {
-          const res = await fetch('/api/analyze/text', {
+          const res = await fetch(`${state.apiBase}/api/analyze/text`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

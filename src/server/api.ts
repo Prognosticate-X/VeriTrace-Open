@@ -186,8 +186,8 @@ export function createVeriTraceApp(
       const presetRaw = form.get('l2PromptPreset');
       const l2PromptPreset: L2PromptPreset | undefined =
         presetRaw === 'ecommerce_refund' ||
-        presetRaw === 'document_tampering' ||
-        presetRaw === 'general'
+          presetRaw === 'document_tampering' ||
+          presetRaw === 'general'
           ? presetRaw
           : undefined;
 

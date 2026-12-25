@@ -1,0 +1,14 @@
+{
+  "name": "veritrace-open-desktop",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Tauri v2 multi-platform desktop wrapper for VeriTrace Open",
+  "scripts": {
+    "sync-ui": "node -e \"const fs=require('fs'),p=require('path');fs.mkdirSync('dist',{recursive:true});fs.copyFileSync(p.join('..','public','index.html'),p.join('dist','index.html'));\"",
+    "tauri:dev": "npm run sync-ui && tauri dev",
+    "tauri:build": "npm run sync-ui && tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.2.0"
+  }
+}

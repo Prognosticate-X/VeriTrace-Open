@@ -8,6 +8,9 @@ build/
 out/
 .vite/
 *.tsbuildinfo
+desktop/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
 
 # Logs & runtime
 *.log
