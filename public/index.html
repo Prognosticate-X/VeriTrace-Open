@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VeriTrace Open — 多模态 AI 内容取证引擎</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131b31;
+      --panel-2: #1a2442;
+      --border: #263356;
+      --text: #e6ecff;
+      --muted: #93a3c8;
+      --accent: #4f8cff;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #a855f7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(circle at top right, #162244 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.55;
+    }
+    .container { max-width: 1020px; margin: 0 auto; padding: 28px 20px 64px; }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--border); padding-bottom: 18px; margin-bottom: 24px;
+    }
+    .brand h1 { margin: 0; font-size: 1.55rem; letter-spacing: 0.3px; }
+    .brand p { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+    .badge {
+      display: inline-block; padding: 3px 10px; border-radius: 999px;
+      font-size: 0.75rem; font-weight: 600; background: #1e2d54; color: #93c5fd;
+      border: 1px solid #2e457d;
+    }
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 14px; padding: 20px; margin-bottom: 20px;
+    }
+    .tabs { display: flex; gap: 10px; margin-bottom: 16px; }
+    .tab {
+      padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border);
+      background: transparent; color: var(--muted); cursor: pointer; font-weight: 600;
+    }
+    .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    textarea {
+      width: 100%; min-height: 150px; background: var(--bg); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+      font-size: 0.95rem; resize: vertical;
+    }
+    .dropzone {
+      border: 2px dashed var(--border); border-radius: 12px; padding: 36px 20px;
+      text-align: center; cursor: pointer; transition: border-color 0.2s;
+      background: rgba(11, 16, 32, 0.5);
+    }
+    .dropzone:hover { border-color: var(--accent); }
+    .controls {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 12px; margin-top: 14px;
+    }
+    .btn {
+      background: var(--accent); color: #fff; border: none; border-radius: 8px;
+      padding: 10px 20px; font-weight: 600; cursor: pointer; font-size: 0.95rem;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-secondary {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    }
+    .verdict-box {
+      display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center;
+      padding: 16px; border-radius: 10px; background: var(--panel-2); margin-bottom: 16px;
+    }
+    .verdict-tag { font-size: 1.2rem; font-weight: 700; }
+    .v-ai { color: var(--red); }
+    .v-human { color: var(--green); }
+    .v-uncertain { color: var(--amber); }
+    .v-hard { color: var(--purple); }
+    .bar-wrap {
+      height: 12px; background: var(--bg); border-radius: 999px; overflow: hidden;
+      position: relative; margin: 10px 0 4px; border: 1px solid var(--border);
+    }
+    .bar-uncertain {
+      position: absolute; left: 35%; width: 30%; top: 0; bottom: 0;
+      background: rgba(245, 158, 11, 0.22);
+    }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, var(--green), var(--amber), var(--red)); }
+    .ev-item {
+      border: 1px solid var(--border); border-radius: 10px; padding: 14px;
+      margin-bottom: 12px; background: rgba(11, 16, 32, 0.55);
+    }
+    .ev-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+    .layer-pill {
+      padding: 2px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 700;
+      background: #24345c; color: #bfdbfe; margin-right: 8px;
+    }
+    .refs { margin-top: 8px; font-size: 0.8rem; color: var(--muted); }
+    .refs a { color: #93c5fd; text-decoration: none; }
+    .refs a:hover { text-decoration: underline; }
+    .caveats {
+      background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 10px; padding: 12px 14px; font-size: 0.86rem; color: #fde68a;
+    }
+    pre {
+      background: #070b16; padding: 14px; border-radius: 10px; overflow-x: auto;
+      font-size: 0.8rem; border: 1px solid var(--border); max-height: 360px;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>VeriTrace Open</h1>
+        <p>零编译多模态 AI 内容取证编排引擎 · L0 硬取证 → L1 轻量模型 → L2 深度推理</p>
+      </div>
+      <span class="badge" id="health-badge">引擎连接中...</span>
+    </header>
+
+    <div class="card">
+      <div class="tabs">
+        <button class="tab active" data-tab="text">文本取证 (Text)</button>
+        <button class="tab" data-tab="file">图像 / 视频取证 (Image / Video)</button>
+      </div>
+
+      <div id="panel-text">
+        <textarea id="text-input" placeholder="粘贴待检文本（建议 >= 50 字符；系统将自动拒识过短文本与纯代码以防误报）..."></textarea>
+      </div>
+
+      <div id="panel-file" class="hidden">
+        <div class="dropzone" id="dropzone">
+          <p id="file-label">点击选择或拖拽图片 / 视频文件（PNG, JPG, WebP, MP4, MOV）</p>
+          <input type="file" id="file-input" class="hidden" accept="image/*,video/*,.txt,.md" />
+        </div>
+      </div>
+
+      <div class="controls">
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+          <label style="color: var(--muted); font-size: 0.88rem;">
+            <input type="checkbox" id="opt-offline" /> 严格离线模式（禁用 L2）
+          </label>
+          <label style="color: var(--muted); font-size: 0.88rem;">
+            L2 场景模板:
+            <select id="opt-preset" style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 8px;margin-left:4px;">
+              <option value="general">通用图像取证</option>
+              <option value="ecommerce_refund">电商仅退款假图风控</option>
+              <option value="document_tampering">证件/票据篡改核验</option>
+            </select>
+          </label>
+        </div>
+        <button class="btn" id="run-btn">开始取证分析</button>
+      </div>
+    </div>
+
+    <div id="result-card" class="card hidden">
+      <div class="verdict-box">
+        <div>
+          <div id="verdict-text" class="verdict-tag"></div>
+          <div id="verdict-meta" style="color: var(--muted); font-size: 0.86rem; margin-top: 4px;"></div>
+          <div class="bar-wrap">
+            <div class="bar-uncertain" title="Uncertain Band (35% - 65%)"></div>
+            <div class="bar-fill" id="score-bar" style="width: 50%"></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:var(--muted);">
+            <span>0% 倾向人类</span><span>35%–65% 不确定区间</span><span>100% 倾向 AI</span>
+          </div>
+        </div>
+        <button class="btn btn-secondary" id="copy-json-btn">复制 Evidence JSON</button>
+      </div>
+
+      <div id="caveats-box" class="caveats hidden" style="margin-bottom: 14px;"></div>
+      <div id="timeline-box" class="ev-item hidden" style="margin-bottom: 14px;"></div>
+      <div id="evidences-list"></div>
+
+      <details style="margin-top: 14px;">
+        <summary style="cursor:pointer; color: var(--muted); font-size: 0.88rem;">查看完整 Evidence JSON Schema 原始输出</summary>
+        <pre id="raw-json"></pre>
+      </details>
+    </div>
+  </div>
+
+  <script>
+    let activeTab = 'text';
+    let selectedFile = null;
+    let lastReport = null;
+
+    fetch('/api/health').then(r => r.json()).then(d => {
+      const hw = d.hardware ? d.hardware.recommended_provider.toUpperCase() : 'CPU';
+      document.getElementById('health-badge').textContent =
+        `v${d.version} · ${d.plugin_count} 插件 · 后端 ${hw} · L2 ${d.l2_configured ? '已配置' : '离线待命'}`;
+    }).catch(() => {
+      document.getElementById('health-badge').textContent = 'API 未连接';
+    });
+
+    document.querySelectorAll('.tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeTab = btn.dataset.tab;
+        document.getElementById('panel-text').classList.toggle('hidden', activeTab !== 'text');
+        document.getElementById('panel-file').classList.toggle('hidden', activeTab !== 'file');
+      });
+    });
+
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('file-input');
+    dropzone.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('dragover', e => { e.preventDefault(); });
+    dropzone.addEventListener('drop', e => {
+      e.preventDefault();
+      if (e.dataTransfer.files[0]) {
+        selectedFile = e.dataTransfer.files[0];
+        document.getElementById('file-label').textContent = `已选择: ${selectedFile.name} (${(selectedFile.size / 1024).toFixed(1)} KB)`;
+      }
+    });
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files[0]) {
+        selectedFile = fileInput.files[0];
+        document.getElementById('file-label').textContent = `已选择: ${selectedFile.name} (${(selectedFile.size / 1024).toFixed(1)} KB)`;
+      }
+    });
+
+    const verdictMap = {
+      verified_ai_signature: ['硬证据确凿：检测到 AI 数字溯源签名', 'v-hard'],
+      likely_ai: ['疑似 AI 生成 (Likely AI)', 'v-ai'],
+      likely_human: ['倾向人类创作 (Likely Human)', 'v-human'],
+      uncertain: ['证据不足 / 不确定区间 (Uncertain)', 'v-uncertain'],
+    };
+
+    document.getElementById('run-btn').addEventListener('click', async () => {
+      const btn = document.getElementById('run-btn');
+      const disableL2 = document.getElementById('opt-offline').checked;
+      btn.disabled = true;
+      btn.textContent = '取证分析中...';
+
+      try {
+        let res;
+        if (activeTab === 'text') {
+          const text = document.getElementById('text-input').value;
+          res = await fetch('/api/analyze/text', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text, options: { disableL2 } }),
+          });
+        } else {
+          if (!selectedFile) throw new Error('请先选择要取证的图像或视频文件');
+          const fd = new FormData();
+          fd.append('file', selectedFile);
+          fd.append('disableL2', String(disableL2));
+          fd.append('l2PromptPreset', document.getElementById('opt-preset').value);
+          res = await fetch('/api/analyze/file', { method: 'POST', body: fd });
+        }
+
+        const report = await res.json();
+        if (!res.ok) throw new Error(report.error || '分析失败');
+        renderReport(report);
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '开始取证分析';
+      }
+    });
+
+    document.getElementById('copy-json-btn').addEventListener('click', () => {
+      if (!lastReport) return;
+      navigator.clipboard.writeText(JSON.stringify(lastReport, null, 2));
+      document.getElementById('copy-json-btn').textContent = '已复制';
+      setTimeout(() => { document.getElementById('copy-json-btn').textContent = '复制 Evidence JSON'; }, 1500);
+    });
+
+    function renderReport(r) {
+      lastReport = r;
+      document.getElementById('result-card').classList.remove('hidden');
+      const [label, cls] = verdictMap[r.overall_verdict] || [r.overall_verdict, ''];
+      const vt = document.getElementById('verdict-text');
+      vt.textContent = label;
+      vt.className = `verdict-tag ${cls}`;
+
+      const pct = (r.calibrated_score * 100).toFixed(1);
+      document.getElementById('verdict-meta').textContent =
+        `校准得分: ${pct}% · 置信度: ${r.confidence} · 总耗时: ${r.total_latency_ms} ms${r.short_circuited ? ' · L0 短路返回' : ''}`;
+      document.getElementById('score-bar').style.width = `${pct}%`;
+
+      const cavBox = document.getElementById('caveats-box');
+      if (r.caveats && r.caveats.length > 0) {
+        cavBox.classList.remove('hidden');
+        cavBox.innerHTML = '<strong>风控与局限性提示：</strong><ul style="margin:6px 0 0 18px;padding:0;">' +
+          r.caveats.map(c => `<li>${escapeHtml(c)}</li>`).join('') + '</ul>';
+      } else {
+        cavBox.classList.add('hidden');
+      }
+
+      const timelineBox = document.getElementById('timeline-box');
+      const allTimestamps = (r.evidences || []).flatMap(ev => (ev.artifacts && ev.artifacts.timestamps_sec) || []);
+      if (allTimestamps.length > 0) {
+        timelineBox.classList.remove('hidden');
+        timelineBox.innerHTML = '<strong>视频异常关键帧时间轴 (Anomaly Timeline)：</strong>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">' +
+          allTimestamps.map(ts => `<span class="layer-pill" style="background:#5c2424;color:#fecaca;">${ts}s</span>`).join('') +
+          '</div>';
+      } else {
+        timelineBox.classList.add('hidden');
+      }
+
+      const list = document.getElementById('evidences-list');
+      list.innerHTML = r.evidences.map(ev => {
+        const score = ev.abstained || ev.raw_score === null ? '拒识 / 中性' : `${(ev.raw_score * 100).toFixed(1)}%`;
+        const refsHtml = (ev.references && ev.references.length > 0)
+          ? `<div class="refs">学术/标准参考: ${ev.references.map(ref =>
+              `<a href="${escapeHtml(ref.url)}" target="_blank" rel="noopener">${escapeHtml(ref.id)} (${escapeHtml(ref.venue)}, ${ref.year})</a>`
+            ).join(' · ')}</div>`
+          : '';
+        return `
+          <div class="ev-item">
+            <div class="ev-head">
+              <div><span class="layer-pill">${escapeHtml(ev.layer)}</span><strong>${escapeHtml(ev.plugin_id)}</strong></div>
+              <div style="color:var(--muted);font-size:0.85rem;">${score} · ${ev.latency_ms} ms</div>
+            </div>
+            <div style="font-size:0.9rem;">${escapeHtml(ev.summary)}</div>
+            ${refsHtml}
+          </div>`;
+      }).join('');
+
+      document.getElementById('raw-json').textContent = JSON.stringify(r, null, 2);
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+  </script>
+</body>
+</html>
