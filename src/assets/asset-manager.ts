@@ -14,7 +14,7 @@ export interface LocalAssetManagerOptions {
 
 /**
  * Local Asset Manager for lazy pulling ONNX weights and static binaries (ffmpeg/ffprobe).
- * - Supports Hugging Face China mirror switching (VERITRACE_MIRROR=hf-mirror)
+ * - Defaults to China-accessible Hugging Face mirror (`hf-mirror`) unless VERITRACE_MIRROR=default
  * - Atomic download + SHA-256 integrity verification
  * - Zero Git LFS / zero repo bloat
  */
@@ -31,7 +31,7 @@ export class LocalAssetManager implements AssetManager {
     const envMirror = process.env.VERITRACE_MIRROR;
     this.mirrorMode =
       options.mirrorMode ??
-      (envMirror === 'hf-mirror' ? 'hf-mirror' : 'default');
+      (envMirror === 'default' ? 'default' : 'hf-mirror');
   }
 
   registerAsset(descriptor: AssetDescriptor): void {

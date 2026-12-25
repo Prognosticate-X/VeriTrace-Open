@@ -23,8 +23,8 @@ export interface OrchestratorConfig {
  * Forensic Orchestrator implementing the L0 -> L1 -> L2 Cascade Pipeline:
  *  - L0 (millisecond, zero-compute): Hard metadata & provenance checks.
  *    Short-circuits immediately on verified AI signature when enabled.
- *  - L1 (sub-second / second, local CPU/ONNX): Dedicated lightweight detectors.
- *  - L2 (on-demand, MLLM / OpenAI-compatible API): Triggered when L1 lands in the
+ *  - L1 (sub-second / second, local CPU/ONNX or optional GPU Sidecar): Dedicated lightweight detectors.
+ *  - L2 (on-demand, MLLM / OpenAI-compatible API / D&R recovery): Triggered when L1 lands in the
  *    uncertain band or when explicitly requested via forceL2.
  */
 export class ForensicOrchestrator {
@@ -103,9 +103,13 @@ export class ForensicOrchestrator {
       evidences.push(...l1Results);
 
       // Evaluate intermediate calibration to decide whether to trigger L2
-      const intermediate = calibrateEvidences(evidences, this.calibrationConfig);
+      const intermediate = calibrateEvidences(
+        evidences,
+        this.calibrationConfig,
+        input.mediaType,
+      );
 
-      // 3. L2 On-Demand Deep Reasoning (MLLM / LLM API)
+      // 3. L2 On-Demand Deep Reasoning (MLLM / LLM API / D&R Recovery)
       const shouldRunL2 =
         !disableL2 &&
         (options.forceL2 || (autoTriggerL2 && intermediate.inUncertainBand));
@@ -137,7 +141,11 @@ export class ForensicOrchestrator {
       }
     }
 
-    const calibrated = calibrateEvidences(evidences, this.calibrationConfig);
+    const calibrated = calibrateEvidences(
+      evidences,
+      this.calibrationConfig,
+      input.mediaType,
+    );
     const totalLatencyMs = Math.round(performance.now() - startTime);
 
     const report: EvidenceReport = {
@@ -147,6 +155,10 @@ export class ForensicOrchestrator {
       media_type: input.mediaType,
       overall_verdict: calibrated.verdict,
       calibrated_score: calibrated.calibratedScore,
+      synthetic_generation_score: calibrated.syntheticGenerationScore,
+      ...(calibrated.localTamperingScore !== null
+        ? { local_tampering_score: calibrated.localTamperingScore }
+        : {}),
       confidence: calibrated.confidence,
       short_circuited: shortCircuited,
       caveats: Array.from(caveats),

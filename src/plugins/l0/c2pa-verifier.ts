@@ -45,11 +45,71 @@ interface C2paScanResult {
   manifestLabels: string[];
 }
 
+interface CryptoC2paCheckResult {
+  backend: '@contentauth/c2pa-node' | '@contentauth/c2pa-web';
+  hasActiveManifest: boolean;
+  claimGenerator: string | null;
+  validationErrors: string[];
+  isAiDeclared: boolean;
+}
+
+/**
+ * Attempts optional cryptographic C2PA v2 signature validation via official
+ * `@contentauth/c2pa-node` or `@contentauth/c2pa-web` (MIT) when installed.
+ * Gracefully returns null when neither optional package is installed.
+ */
+async function tryCryptographicC2paVerify(
+  buffer: Buffer,
+  mimeType: string,
+): Promise<CryptoC2paCheckResult | null> {
+  for (const pkgName of [
+    '@contentauth/c2pa-node',
+    '@contentauth/c2pa-web',
+  ] as const) {
+    try {
+      const mod = (await import(pkgName)) as {
+        Reader?: {
+          fromAsset?: (asset: {
+            buffer: Buffer;
+            mimeType: string;
+          }) => Promise<{
+            json?: () => string;
+            activeManifest?: () => {
+              claim_generator?: string;
+              assertions?: Array<{ label?: string; data?: unknown }>;
+            };
+            validationStatus?: () => Array<{ code?: string }>;
+          }>;
+        };
+      };
+      if (!mod.Reader?.fromAsset) continue;
+      const reader = await mod.Reader.fromAsset({ buffer, mimeType });
+      const active = reader.activeManifest?.();
+      const rawJson = reader.json?.() ?? JSON.stringify(active ?? {});
+      const validationErrors = (reader.validationStatus?.() ?? [])
+        .map((s) => s.code ?? '')
+        .filter((c) => c.length > 0 && !c.includes('valid'));
+      const isAiDeclared = AI_DIGITAL_SOURCE_URIS.some((u) =>
+        rawJson.includes(u),
+      );
+      return {
+        backend: pkgName,
+        hasActiveManifest: Boolean(active),
+        claimGenerator: active?.claim_generator ?? null,
+        validationErrors,
+        isAiDeclared,
+      };
+    } catch {
+      // Optional C2PA cryptographic package not installed or asset unreadable
+    }
+  }
+  return null;
+}
+
 function scanC2paBuffer(buf: Buffer): C2paScanResult {
   let hasJumbfContainer = false;
   let containerFormat: string | null = null;
 
-  // 1. Check PNG caBX chunk
   if (
     buf.length > 8 &&
     buf[0] === 0x89 &&
@@ -63,7 +123,6 @@ function scanC2paBuffer(buf: Buffer): C2paScanResult {
     }
   }
 
-  // 2. Check JPEG APP11 (0xFF 0xEB) + 'JP' JUMBF marker
   if (buf.length > 4 && buf[0] === 0xff && buf[1] === 0xd8) {
     let offset = 2;
     while (offset + 4 < buf.length) {
@@ -83,7 +142,6 @@ function scanC2paBuffer(buf: Buffer): C2paScanResult {
     }
   }
 
-  // 3. Check WebP RIFF C2PA chunk
   if (
     buf.length > 12 &&
     buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
@@ -95,13 +153,11 @@ function scanC2paBuffer(buf: Buffer): C2paScanResult {
     }
   }
 
-  // 4. Check MP4/MOV ISO BMFF C2PA UUID box
   if (buf.includes(C2PA_MP4_UUID)) {
     hasJumbfContainer = true;
     containerFormat = 'MP4/MOV (ISO BMFF C2PA UUID)';
   }
 
-  // Generic JUMBF superbox signature ('jumb' + 'c2pa')
   const hasC2paMagic =
     buf.includes(Buffer.from('c2pa', 'ascii')) &&
     (buf.includes(Buffer.from('jumb', 'ascii')) ||
@@ -124,7 +180,6 @@ function scanC2paBuffer(buf: Buffer): C2paScanResult {
     };
   }
 
-  // Scan printable ASCII/UTF-8 strings inside the JUMBF payload
   const latin = buf.toString('latin1');
   const hasClaimBox =
     latin.includes('c2pa.claim') || latin.includes('claim_generator');
@@ -153,20 +208,22 @@ function scanC2paBuffer(buf: Buffer): C2paScanResult {
 }
 
 /**
- * L0 C2PA Provenance & JUMBF Manifest Verifier (Zero-Compile Pure TypeScript).
- * Inspects ISO/IEC 19566-5 JUMBF boxes across JPEG, PNG, WebP, and MP4/MOV.
+ * L0 C2PA Provenance & JUMBF Manifest Verifier.
+ * - Uses optional official `@contentauth/c2pa-node` / `@contentauth/c2pa-web` (MIT WASM) for
+ *   full cryptographic X.509/COSE signature chain verification when installed
+ * - Falls back seamlessly to zero-compile pure-TS ISO/IEC 19566-5 JUMBF container scanning
  */
 export class L0C2paVerifierPlugin implements ForensicPlugin {
   readonly id = 'l0-c2pa-verifier';
-  readonly name = 'C2PA Provenance & JUMBF Verifier';
-  readonly version = '0.1.0';
+  readonly name = 'C2PA Provenance & Cryptographic Verifier';
+  readonly version = '0.2.0';
   readonly description =
-    '零编译 C2PA / JUMBF 数字内容溯源凭证解析器（支持 JPEG/PNG/WebP/MP4）';
+    'C2PA / JUMBF 数字内容溯源校验器（优先调用官方 MIT WASM/Node 密码学验签，离线降级为零编译纯 TS 容器扫描）';
   readonly layer = 'L0' as const;
   readonly supportedModalities: Array<'image' | 'video'> = ['image', 'video'];
 
   async ensureAssets(_assetManager: AssetManager): Promise<void> {
-    // Pure TypeScript zero-compile scanner; no external binaries required.
+    // Pure TS + optional WASM; zero native compilation required.
   }
 
   async analyze(
@@ -191,13 +248,56 @@ export class L0C2paVerifierPlugin implements ForensicPlugin {
         summary: '未提供二进制媒体内容，跳过 C2PA 校验。',
         warnings: [],
         references: [ACADEMIC_REFERENCES.C2PA_V2_1],
-        artifacts: { metadata_fields: {}, bounding_boxes: [], timestamps_sec: [] },
+        artifacts: {
+          metadata_fields: {},
+          bounding_boxes: [],
+          timestamps_sec: [],
+        },
         latency_ms: Math.round(performance.now() - start),
       };
     }
 
+    const mime =
+      input.mimeType ?? (input.mediaType === 'video' ? 'video/mp4' : 'image/jpeg');
+    const cryptoResult = await tryCryptographicC2paVerify(buffer, mime);
     const scan = scanC2paBuffer(buffer);
     const latencyMs = Math.round(performance.now() - start);
+
+    if (cryptoResult?.hasActiveManifest) {
+      const tampered = cryptoResult.validationErrors.length > 0;
+      const isHardAiSignature = cryptoResult.isAiDeclared && !tampered;
+      return {
+        plugin_id: this.id,
+        layer: this.layer,
+        evidence_type: 'hard_metadata',
+        raw_score: isHardAiSignature ? 1.0 : tampered ? 0.85 : 0.1,
+        reliability: 1.0,
+        is_hard_ai_signature: isHardAiSignature,
+        abstained: false,
+        summary: tampered
+          ? `C2PA 密码学验签失败（${cryptoResult.backend}），检测到签名失效或内容被篡改（错误: ${cryptoResult.validationErrors.join(', ')}）。`
+          : isHardAiSignature
+            ? `C2PA 密码学验签通过（${cryptoResult.backend}），确认 AI 生成声明（签发工具: ${cryptoResult.claimGenerator ?? '未知'}）。`
+            : `C2PA 密码学验签通过（${cryptoResult.backend}），未包含 AI 生成声明（签发工具: ${cryptoResult.claimGenerator ?? '未知'}）。`,
+        warnings: tampered
+          ? ['C2PA 凭证已损坏或与当前像素哈希不匹配，存在高度二次编辑/篡改嫌疑。']
+          : [],
+        references: [ACADEMIC_REFERENCES.C2PA_V2_1],
+        artifacts: {
+          metadata_fields: {
+            c2pa_present: true,
+            c2pa_crypto_verified: !tampered,
+            c2pa_backend: cryptoResult.backend,
+            claim_generator: cryptoResult.claimGenerator,
+            validation_errors: cryptoResult.validationErrors,
+            local_tampering_score: tampered ? 0.92 : null,
+          },
+          bounding_boxes: [],
+          timestamps_sec: [],
+        },
+        latency_ms: latencyMs,
+      };
+    }
 
     if (!scan.hasJumbfContainer) {
       return {
@@ -213,7 +313,7 @@ export class L0C2paVerifierPlugin implements ForensicPlugin {
         warnings: [],
         references: [ACADEMIC_REFERENCES.C2PA_V2_1],
         artifacts: {
-          metadata_fields: { c2pa_present: false },
+          metadata_fields: { c2pa_present: false, c2pa_crypto_verified: false },
           bounding_boxes: [],
           timestamps_sec: [],
         },
@@ -229,7 +329,7 @@ export class L0C2paVerifierPlugin implements ForensicPlugin {
     const warnings: string[] = [];
     if (scan.hasSignatureBox) {
       warnings.push(
-        '已检测到 C2PA 签名容器结构；完整 X.509 证书链密码学验签可按需接入 @contentauth/c2pa WASM 模块。',
+        '已检测到 C2PA 签名容器结构（纯 TS 扫描模式）；安装可选依赖 @contentauth/c2pa-web 可自动开启完整 X.509/COSE 密码学验签。',
       );
     }
 
@@ -251,6 +351,8 @@ export class L0C2paVerifierPlugin implements ForensicPlugin {
       artifacts: {
         metadata_fields: {
           c2pa_present: true,
+          c2pa_crypto_verified: false,
+          c2pa_backend: 'pure_ts_jumbf_scanner',
           container_format: scan.containerFormat,
           has_claim_box: scan.hasClaimBox,
           has_signature_box: scan.hasSignatureBox,

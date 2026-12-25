@@ -20,6 +20,9 @@ export interface AssetDescriptor {
   sha256: string;
   sizeBytes?: number;
   executable?: boolean;
+  license?: string;
+  description?: string;
+  huggingFaceRepo?: string;
 }
 
 export interface AssetManager {

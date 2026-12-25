@@ -8,6 +8,7 @@ import { L1ImageDetectorPlugin } from './plugins/l1/image-detector.js';
 import { L1TextDetectorPlugin } from './plugins/l1/text-detector.js';
 import { L1VideoDetectorPlugin } from './plugins/l1/video-detector.js';
 import { L2OpenAiMllmPlugin } from './plugins/l2/openai-mllm.js';
+import { L2TextRecoveryPlugin } from './plugins/l2/recovery-detector.js';
 
 export * from './core/schema.js';
 export * from './core/plugin.js';
@@ -17,6 +18,9 @@ export * from './core/orchestrator.js';
 export * from './core/references.js';
 export * from './assets/asset-manager.js';
 export * from './runtime/onnx-backend.js';
+export * from './runtime/onnx-session.js';
+export * from './runtime/onnx-preprocess.js';
+export * from './runtime/sidecar-client.js';
 export * from './plugins/l0/c2pa-verifier.js';
 export * from './plugins/l0/metadata-inspector.js';
 export * from './plugins/l0/video-ffprobe.js';
@@ -25,6 +29,7 @@ export * from './plugins/l1/image-detector.js';
 export * from './plugins/l1/video-detector.js';
 export * from './plugins/l2/prompt-templates.js';
 export * from './plugins/l2/openai-mllm.js';
+export * from './plugins/l2/recovery-detector.js';
 
 export interface VeriTraceEngine {
   orchestrator: ForensicOrchestrator;
@@ -34,7 +39,7 @@ export interface VeriTraceEngine {
 
 /**
  * Creates a ready-to-use VeriTrace engine pre-loaded with all open-source
- * Phase 1 L0, L1, and L2 plugins.
+ * L0, L1, and L2 plugins (Apache-2.0 / MIT clean).
  */
 export function createDefaultVeriTraceEngine(
   assetOptions?: LocalAssetManagerOptions,
@@ -49,7 +54,8 @@ export function createDefaultVeriTraceEngine(
     .register(new L1TextDetectorPlugin())
     .register(new L1ImageDetectorPlugin())
     .register(new L1VideoDetectorPlugin())
-    .register(new L2OpenAiMllmPlugin());
+    .register(new L2OpenAiMllmPlugin())
+    .register(new L2TextRecoveryPlugin());
 
   const orchestrator = new ForensicOrchestrator({
     registry,

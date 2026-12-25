@@ -83,6 +83,10 @@ export const EvidenceReportSchema = z.object({
   media_type: MediaTypeSchema,
   overall_verdict: OverallVerdictSchema,
   calibrated_score: z.number().min(0).max(1),
+  /** Decoupled global AI-generation score */
+  synthetic_generation_score: z.number().min(0).max(1).optional(),
+  /** Decoupled local tampering/inpainting risk score (null when not applicable) */
+  local_tampering_score: z.number().min(0).max(1).nullable().optional(),
   confidence: ConfidenceLevelSchema,
   short_circuited: z.boolean().default(false),
   caveats: z.array(z.string()).default([]),

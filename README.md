@@ -46,8 +46,8 @@ Most open-source AI content detectors remain **fragile academic scripts**: PyTor
 | **Modality Coverage** | Text, image & video scattered across incompatible repos | **Unified Trimodal Engine**: One CLI, Web UI, REST API & MCP protocol covering **Text / Image / Video** |
 | **Latency & Compute Cost** | Runs heavy models on every input regardless of difficulty | **L0 → L1 → L2 Cascade Pipeline**: Millisecond L0 short-circuit, sub-second L1 ONNX, on-demand L2 MLLM only for hard cases |
 | **Anti-False-Positive Rigor** | Overconfident 99% scores that falsely flag short text, code, or edited prose | **Evidence-First + Temperature Scaling**: Explicit `[35%, 65%]` uncertain band, short-text & code abstention guardrails, structured academic citations |
-| **Real-World Compression** | Only works on raw uncompressed benchmarks; breaks on WeChat / Instagram / TikTok | **Built for Recompressed Media**: Pure-TS JPEG DQT analysis + compression-robust backbones (UnivFD / DINOv2 ONNX) + domain MLLM templates |
-| **Extensibility & Air-Gap** | Hardcoded single model; impossible to run offline or add business rules | **Open-Core Plugin SDK**: Lazy Asset Manager (with China `hf-mirror` + SHA-256) & zero-coupling dynamic plugin loading for air-gapped enterprise deployments |
+| **Real-World Compression** | Only works on raw uncompressed benchmarks; breaks on WeChat / Instagram / TikTok | **Built for Recompressed Media**: Pure-TS Double-JPEG DQT & EXIF thumbnail tamper analysis + Apache-2.0/MIT backbones (`Community-Forensics` / `SigLIP` / `MPU`) + FakeShield/Locate-Then-Examine MLLM presets |
+| **Extensibility & Air-Gap** | Hardcoded single model; impossible to run offline or add business rules | **Open-Core Plugin SDK**: Lazy Asset Manager (defaults to China `hf-mirror` + SHA-256), optional Python GPU Sidecar (`VERITRACE_SIDECAR_URL`), and zero-coupling dynamic plugin loading |
 
 ---
 
@@ -72,16 +72,17 @@ VeriTrace strictly decouples the **Control Plane** (orchestration, schema valida
 │  3. Zero-Compile Plugin SDK Layer                                       │
 │                                                                         │
 │   [L0 Hard Forensics · ms]  [L1 Lightweight · sec]   [L2 Deep · On-Demand]│
-│   • C2PA / JUMBF Provenance • ONNX Hardware Probing  • OpenAI-Compatible│
-│   • EXIF/XMP/PNG Chunks       CUDA/CoreML/DML/CPU    • Ollama/vLLM/MLX  │
-│   • FFprobe Container Tags  • Text Stats + RADAR     • General/E-Comm/  │
-│                             • Image DQT + UnivFD       Document Presets │
-│                             • FFmpeg Frames/Timeline                    │
+│   • C2PA Crypto / JUMBF     • ONNX Runtime + LRU     • OpenAI-Compatible│
+│   • EXIF/XMP/PNG Chunks     • Text: MPU + Desklib    • D&R Text Recovery│
+│   • FFprobe Container Tags  • Image: CommFor DualGate• FakeShield /     │
+│                               + EXIF Thumb / DQT       Locate-Then-Exam │
+│                             • Video: D3 Temporal     • GPU Sidecar Hook │
 └───────────────────────────────────┬─────────────────────────────────────┘
                                     ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  4. Asset Manager & Dynamic External Plugin Loader                      │
-│     • Lazy-pull .onnx weights & static binaries • hf-mirror + SHA-256   │
+│  4. Asset Manager (`veritrace pull`) & Dynamic External Plugin Loader   │
+│     • Default China hf-mirror + SHA-256 • `veritrace sidecar` probe     │
+│     • Decoupled synthetic_generation_score + local_tampering_score      │
 │     • VERITRACE_PLUGIN_PATHS zero-coupling community / Pro extensions   │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
@@ -210,15 +211,17 @@ Every detection layer, compression guardrail, and calibration formula in VeriTra
 | Layer / Module | Paper / Standard | Venue |
 | :--- | :--- | :--- |
 | **L0 Provenance** | [C2PA Technical Specification v2.1 (ISO/IEC 19566-5 JUMBF)](https://c2pa.org/specifications/specifications/2.1/specs/C2PA_Specification.html) | C2PA (2024) |
-| **L1 Text Baseline** | [GLTR: Statistical Detection and Visualization of Generated Text](https://arxiv.org/abs/1906.04043) | **ACL 2019** |
-| **L1 Paraphrase-Robust Text** | [RADAR: Robust AI-Text Detection via Adversarial Learning](https://arxiv.org/abs/2307.03838) | **NeurIPS 2023** |
+| **L1 Bilingual Text (Apache-2.0)** | [Multiscale Positive-Unlabeled Detection of AI-Generated Texts (MPU)](https://github.com/YuchuanTian/AIGC_text_detector) | **ICLR 2024** |
+| **L2 Text Recovery** | [Disrupt-and-Recover (D&R) Training-Free LLM Detection](https://openreview.net/forum?id=FiMZSxo4DO) | **ICLR 2026** |
 | **L2 Text Curvature** | [Fast-DetectGPT: Conditional Probability Curvature](https://arxiv.org/abs/2310.05130) | **ICLR 2024** |
 | **L2 Zero-Shot Contrast** | [Spotting LLMs With Binoculars](https://arxiv.org/abs/2401.12070) | **ICML 2024** |
+| **L1 Low-FPR Image (MIT)** | [Community-Forensics: Scaling Vision Forensics](https://github.com/JeongsooP/Community-Forensics) | **CVPR 2025** |
 | **L1 Universal Fake Image** | [Towards Universal Fake Image Detectors (UnivFD)](https://arxiv.org/abs/2302.10174) | **CVPR 2023** |
-| **L1 Diffusion Compression** | [On the Detection of Synthetic Images Generated by Diffusion Models](https://arxiv.org/abs/2211.00680) | **IEEE ICASSP 2023** |
-| **L1 Vision Backbone** | [DINOv2: Learning Robust Visual Features without Supervision](https://arxiv.org/abs/2304.07193) | **TMLR 2024** |
-| **L2 MLLM Forensics** | [Can ChatGPT Detect DeepFakes? (MLLM Media Forensics)](https://arxiv.org/abs/2403.14077) | **CVPRW 2024** |
+| **L1 Video Temporal (MIT)** | [D3: Training-Free AI-Generated Video Detection via Second-Order Features](https://github.com/Zig-HS/D3) | **ICCV 2025** |
+| **L2 MLLM Forensics** | [FakeShield: Explainable Image Forgery Detection & Localization](https://github.com/zhipeixu/FakeShield) | **ICLR 2025** |
 | **Score Calibration** | [On Calibration of Modern Neural Networks (Temperature Scaling)](https://arxiv.org/abs/1706.04599) | **ICML 2017** |
+
+See [**docs/ROADMAP.md**](./docs/ROADMAP.md) for the v0.2 → v1.0 algorithm roadmap and vertical scenario hooks.
 
 ---
 

@@ -4,11 +4,30 @@ import { readFile } from 'node:fs/promises';
 import { Command } from 'commander';
 import {
   ACADEMIC_REFERENCES,
+  COMMFOR_ONNX_ASSET,
   createDefaultVeriTraceEngine,
+  D3_XCLIP_ONNX_ASSET,
+  defaultSidecarClient,
+  DESKLIB_ONNX_ASSET,
+  MPU_EN_ONNX_ASSET,
+  MPU_ZH_ONNX_ASSET,
   probeHardwareCapabilities,
+  SIGLIP_AI_DETECTOR_ONNX_ASSET,
+  UNIVFD_CLIP_ONNX_ASSET,
+  type AssetDescriptor,
   type EvidenceReport,
   type L2PromptPreset,
 } from './index.js';
+
+const BUILTIN_ONNX_ASSETS: AssetDescriptor[] = [
+  DESKLIB_ONNX_ASSET,
+  MPU_ZH_ONNX_ASSET,
+  MPU_EN_ONNX_ASSET,
+  COMMFOR_ONNX_ASSET,
+  SIGLIP_AI_DETECTOR_ONNX_ASSET,
+  UNIVFD_CLIP_ONNX_ASSET,
+  D3_XCLIP_ONNX_ASSET,
+];
 import { inferMediaType, startVeriTraceServer } from './server/api.js';
 import { startMcpServer } from './server/mcp.js';
 
@@ -28,6 +47,12 @@ function formatHumanReport(report: EvidenceReport): string {
     ` Modality        : ${report.media_type}`,
     ` Overall Verdict : ${verdictLabels[report.overall_verdict]}`,
     ` Calibrated Score: ${(report.calibrated_score * 100).toFixed(1)}% (Confidence: ${report.confidence})`,
+    ...(typeof report.synthetic_generation_score === 'number'
+      ? [` Synthetic Score : ${(report.synthetic_generation_score * 100).toFixed(1)}% (Global AI Generation)`]
+      : []),
+    ...(typeof report.local_tampering_score === 'number'
+      ? [` Local Tampering : ${(report.local_tampering_score * 100).toFixed(1)}% (Inpaint / Splice / Metadata Tamper)`]
+      : []),
     ` Short-Circuited : ${report.short_circuited ? 'Yes (L0 hard evidence)' : 'No'}`,
     ` Total Latency   : ${report.total_latency_ms} ms`,
     '------------------------------------------------------------',
@@ -67,7 +92,7 @@ const program = new Command();
 program
   .name('veritrace')
   .description('VeriTrace Open — Zero-compile multimodal AI content forensics engine')
-  .version('0.1.0');
+  .version('0.2.0');
 
 program
   .command('analyze')
@@ -90,6 +115,9 @@ program
     preset?: string;
   }) => {
     const engine = createDefaultVeriTraceEngine();
+    for (const asset of BUILTIN_ONNX_ASSETS) {
+      engine.assetManager.registerAsset(asset);
+    }
     const l2PromptPreset: L2PromptPreset =
       opts.preset === 'ecommerce_refund' || opts.preset === 'document_tampering'
         ? opts.preset
@@ -177,6 +205,75 @@ program
   .action(async () => {
     const hw = await probeHardwareCapabilities(true);
     console.log(JSON.stringify(hw, null, 2));
+  });
+
+program
+  .command('sidecar')
+  .description('Check optional Python GPU Sidecar connection status (VERITRACE_SIDECAR_URL)')
+  .action(async () => {
+    const configured = defaultSidecarClient.isConfigured();
+    if (!configured) {
+      console.log(
+        JSON.stringify(
+          {
+            configured: false,
+            ok: false,
+            hint: 'Set VERITRACE_SIDECAR_URL to connect an optional Python GPU Sidecar.',
+          },
+          null,
+          2,
+        ),
+      );
+      return;
+    }
+    const health = await defaultSidecarClient.healthCheck();
+    console.log(JSON.stringify({ configured: true, ...health }, null, 2));
+  });
+
+program
+  .command('pull')
+  .description('List or download Apache-2.0/MIT ONNX model assets (defaults to China hf-mirror)')
+  .argument('[assetId]', 'Optional asset ID to download; omit to list all assets')
+  .option('--all', 'Download all registered ONNX assets with configured remote URLs', false)
+  .action(async (assetId: string | undefined, opts: { all?: boolean }) => {
+    const engine = createDefaultVeriTraceEngine();
+    for (const asset of BUILTIN_ONNX_ASSETS) {
+      engine.assetManager.registerAsset(asset);
+    }
+    const allAssets = engine.assetManager.listRegisteredAssets();
+
+    if (!assetId && !opts.all) {
+      console.table(
+        allAssets.map((a) => ({
+          ID: a.id,
+          License: a.license,
+          Downloaded: engine.assetManager.hasAsset(a.id) ? 'Yes' : 'No',
+          Mirror: engine.assetManager.mirrorMode,
+          Repo: a.huggingFaceRepo ?? '-',
+        })),
+      );
+      return;
+    }
+
+    const targets = opts.all
+      ? allAssets
+      : allAssets.filter((a) => a.id === assetId);
+    if (targets.length === 0) {
+      console.error(`Unknown asset ID: ${assetId}`);
+      process.exit(1);
+    }
+
+    for (const target of targets) {
+      try {
+        console.log(`Pulling ${target.id} (mirror: ${engine.assetManager.mirrorMode})...`);
+        const savedPath = await engine.assetManager.ensureAsset(target);
+        console.log(`  -> Ready: ${savedPath}`);
+      } catch (err) {
+        console.error(
+          `  -> Skipped/Failed (${target.id}): ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
   });
 
 program

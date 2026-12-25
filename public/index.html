@@ -170,6 +170,24 @@
           <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:var(--muted);">
             <span>0% 倾向人类</span><span>35%–65% 不确定区间</span><span>100% 倾向 AI</span>
           </div>
+          <div id="decoupled-bars" class="hidden" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;">
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:0.78rem;color:var(--muted);">
+                <span>全局 AI 生成概率 (Synthetic)</span><span id="synth-val">-</span>
+              </div>
+              <div class="bar-wrap" style="height:8px;margin:4px 0;">
+                <div class="bar-fill" id="synth-bar" style="width:0%;background:var(--accent);"></div>
+              </div>
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:0.78rem;color:var(--muted);">
+                <span>局部篡改 / 重绘风险 (Tampering)</span><span id="tamper-val">未检出</span>
+              </div>
+              <div class="bar-wrap" style="height:8px;margin:4px 0;">
+                <div class="bar-fill" id="tamper-bar" style="width:0%;background:var(--purple);"></div>
+              </div>
+            </div>
+          </div>
         </div>
         <button class="btn btn-secondary" id="copy-json-btn">复制 Evidence JSON</button>
       </div>
@@ -192,8 +210,12 @@
 
     fetch('/api/health').then(r => r.json()).then(d => {
       const hw = d.hardware ? d.hardware.recommended_provider.toUpperCase() : 'CPU';
+      const sidecar = d.sidecar_configured
+        ? (d.sidecar_health && d.sidecar_health.ok ? 'Sidecar 在线' : 'Sidecar 不可达')
+        : '纯本地模式';
+      const onnxSessions = typeof d.onnx_cached_sessions === 'number' ? d.onnx_cached_sessions : 0;
       document.getElementById('health-badge').textContent =
-        `v${d.version} · ${d.plugin_count} 插件 · 后端 ${hw} · L2 ${d.l2_configured ? '已配置' : '离线待命'}`;
+        `v${d.version} · ${d.plugin_count} 插件 · ${hw} · ONNX(${onnxSessions}) · ${sidecar} · L2 ${d.l2_configured ? '已配置' : '离线待命'}`;
     }).catch(() => {
       document.getElementById('health-badge').textContent = 'API 未连接';
     });
@@ -288,6 +310,19 @@
         `校准得分: ${pct}% · 置信度: ${r.confidence} · 总耗时: ${r.total_latency_ms} ms${r.short_circuited ? ' · L0 短路返回' : ''}`;
       document.getElementById('score-bar').style.width = `${pct}%`;
 
+      const decoupledWrap = document.getElementById('decoupled-bars');
+      if (typeof r.synthetic_generation_score === 'number' || typeof r.local_tampering_score === 'number') {
+        decoupledWrap.classList.remove('hidden');
+        const sPct = typeof r.synthetic_generation_score === 'number' ? (r.synthetic_generation_score * 100).toFixed(1) : null;
+        const tPct = typeof r.local_tampering_score === 'number' ? (r.local_tampering_score * 100).toFixed(1) : null;
+        document.getElementById('synth-val').textContent = sPct !== null ? `${sPct}%` : '-';
+        document.getElementById('synth-bar').style.width = sPct !== null ? `${sPct}%` : '0%';
+        document.getElementById('tamper-val').textContent = tPct !== null ? `${tPct}%` : '未检出';
+        document.getElementById('tamper-bar').style.width = tPct !== null ? `${tPct}%` : '0%';
+      } else {
+        decoupledWrap.classList.add('hidden');
+      }
+
       const cavBox = document.getElementById('caveats-box');
       if (r.caveats && r.caveats.length > 0) {
         cavBox.classList.remove('hidden');
@@ -312,6 +347,10 @@
       const list = document.getElementById('evidences-list');
       list.innerHTML = r.evidences.map(ev => {
         const score = ev.abstained || ev.raw_score === null ? '拒识 / 中性' : `${(ev.raw_score * 100).toFixed(1)}%`;
+        const bboxes = (ev.artifacts && ev.artifacts.bounding_boxes) || [];
+        const bboxHtml = bboxes.length > 0
+          ? `<div class="refs" style="color:#d8b4fe;">疑似篡改区域 (${bboxes.length}): ${bboxes.map(b => `${escapeHtml(b.label || 'tampered')} [${b.x},${b.y},${b.width}×${b.height}]`).join(' · ')}</div>`
+          : '';
         const refsHtml = (ev.references && ev.references.length > 0)
           ? `<div class="refs">学术/标准参考: ${ev.references.map(ref =>
               `<a href="${escapeHtml(ref.url)}" target="_blank" rel="noopener">${escapeHtml(ref.id)} (${escapeHtml(ref.venue)}, ${ref.year})</a>`
@@ -324,6 +363,7 @@
               <div style="color:var(--muted);font-size:0.85rem;">${score} · ${ev.latency_ms} ms</div>
             </div>
             <div style="font-size:0.9rem;">${escapeHtml(ev.summary)}</div>
+            ${bboxHtml}
             ${refsHtml}
           </div>`;
       }).join('');

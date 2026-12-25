@@ -29,9 +29,17 @@ export const ACADEMIC_REFERENCES = {
     year: 2019,
     url: 'https://arxiv.org/abs/1906.04043',
   },
+  MPU_2024: {
+    id: 'tian-2024-mpu',
+    title: 'Multiscale Positive-Unlabeled Detection of AI-Generated Texts',
+    authors: 'Yuchuan Tian, Hanting Chen, Xutao Wang, Zheyuan Bai, Qinghua Zhang, Ruifeng Li, Chao Xu, Yunhe Wang',
+    venue: 'ICLR 2024 Spotlight',
+    year: 2024,
+    url: 'https://arxiv.org/abs/2305.18149',
+  },
   RADAR_2023: {
     id: 'hu-2023-radar',
-    title: 'RADAR: Robust AI-Text Detection via Adversarial Learning',
+    title: 'RADAR: Robust AI-Text Detection via Adversarial Learning (Academic Reference Only)',
     authors: 'Xiaomeng Hu, Pin-Yu Chen, Tsung-Yi Ho',
     venue: 'NeurIPS 2023',
     year: 2023,
@@ -55,6 +63,32 @@ export const ACADEMIC_REFERENCES = {
     venue: 'ICML 2024',
     year: 2024,
     url: 'https://arxiv.org/abs/2401.12070',
+  },
+  LASTDE_2025: {
+    id: 'lastde-2025',
+    title:
+      'Training-free LLM-generated Text Detection by Mining Token Probability Sequences',
+    authors: 'TrustMedia-ZJU et al.',
+    venue: 'ICLR 2025',
+    year: 2025,
+    url: 'https://github.com/TrustMedia-zju/Lastde_Detector',
+  },
+  DR_RECOVERY_2026: {
+    id: 'sun-2026-dr-recovery',
+    title:
+      'D&R: Recovery-based AI-Generated Text Detection via a Single Black-box Recovery',
+    authors: 'Yuxia Sun, Ran Zhang, Aoxiang Sun, Xu Li, Zitao Liu, Jingcai Guo',
+    venue: 'ICLR 2026',
+    year: 2026,
+    url: 'https://openreview.net/forum?id=FiMZSxo4DO',
+  },
+  MARKLLM_2024: {
+    id: 'pan-2024-markllm',
+    title: 'MarkLLM: An Open-Source Toolkit for LLM Watermarking',
+    authors: 'Leyi Pan, Aiwei Liu, Zhiwei He, Zitian Gao, Xuandong Zhao, Yijian Lu, Binglin Zhou, Shuliang Liu, Xuming Hu, Lijie Wen, Irwin King, Philip S. Yu',
+    venue: 'EMNLP 2024 System Demonstrations',
+    year: 2024,
+    url: 'https://github.com/THU-BPM/MarkLLM',
   },
   UNIVFD_2023: {
     id: 'ojha-2023-univfd',
@@ -81,6 +115,59 @@ export const ACADEMIC_REFERENCES = {
     venue: 'TMLR 2024',
     year: 2024,
     url: 'https://arxiv.org/abs/2304.07193',
+  },
+  COMMUNITY_FORENSICS_2025: {
+    id: 'park-2025-community-forensics',
+    title:
+      'Community Forensics: Using Thousands of Generators to Train Fake Image Detectors',
+    authors: 'Jeongsoo Park, Andrew Owens',
+    venue: 'CVPR 2025',
+    year: 2025,
+    url: 'https://arxiv.org/abs/2411.04125',
+  },
+  AIDE_2025: {
+    id: 'yan-2025-aide',
+    title: 'A Sanity Check for AI-generated Image Detection',
+    authors: 'Shilin Yan, Ouxiang Li, Jiayin Cai, Yanbin Hao, Xiaolong Jiang, Yao Hu, Weidi Xie',
+    venue: 'ICLR 2025',
+    year: 2025,
+    url: 'https://arxiv.org/abs/2406.19435',
+  },
+  EFFORT_2025: {
+    id: 'yan-2025-effort',
+    title:
+      'Orthogonal Subspace Decomposition for Generalizable AI-Generated Image Detection',
+    authors: 'Zhiyuan Yan et al.',
+    venue: 'ICML 2025 Oral',
+    year: 2025,
+    url: 'https://icml.cc/virtual/2025/oral/47242',
+  },
+  FAKESHIELD_2025: {
+    id: 'xu-2025-fakeshield',
+    title:
+      'FakeShield: Explainable Image Forgery Detection and Localization via Multi-modal Large Language Models',
+    authors: 'Zhipei Xu et al.',
+    venue: 'ICLR 2025',
+    year: 2025,
+    url: 'https://github.com/zhipeixu/FakeShield',
+  },
+  D3_VIDEO_2025: {
+    id: 'zheng-2025-d3-video',
+    title:
+      'D3: Training-Free AI-Generated Video Detection Using Second-Order Features',
+    authors: 'Zig-HS et al.',
+    venue: 'ICCV 2025',
+    year: 2025,
+    url: 'https://arxiv.org/abs/2508.00701',
+  },
+  BUSTERX_2026: {
+    id: 'l8cv-2026-busterx',
+    title:
+      'BusterX: MLLM-Powered AI-Generated Video Forgery Detection and Explanation',
+    authors: 'l8cv et al.',
+    venue: 'NeurIPS 2026',
+    year: 2026,
+    url: 'https://github.com/l8cv/BusterX',
   },
   MLLM_FORENSICS_2024: {
     id: 'jia-2024-mllm-forensics',

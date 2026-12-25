@@ -7,13 +7,33 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import {
   ACADEMIC_REFERENCES,
+  COMMFOR_ONNX_ASSET,
   createDefaultVeriTraceEngine,
+  D3_XCLIP_ONNX_ASSET,
+  defaultOnnxSessionManager,
+  defaultSidecarClient,
+  DESKLIB_ONNX_ASSET,
+  MPU_EN_ONNX_ASSET,
+  MPU_ZH_ONNX_ASSET,
   probeHardwareCapabilities,
+  SIGLIP_AI_DETECTOR_ONNX_ASSET,
+  UNIVFD_CLIP_ONNX_ASSET,
+  type AssetDescriptor,
   type L2PromptPreset,
   type MediaType,
   type PipelineOptions,
   type VeriTraceEngine,
 } from '../index.js';
+
+const DEFAULT_ONNX_ASSETS: AssetDescriptor[] = [
+  DESKLIB_ONNX_ASSET,
+  MPU_ZH_ONNX_ASSET,
+  MPU_EN_ONNX_ASSET,
+  COMMFOR_ONNX_ASSET,
+  SIGLIP_AI_DETECTOR_ONNX_ASSET,
+  UNIVFD_CLIP_ONNX_ASSET,
+  D3_XCLIP_ONNX_ASSET,
+];
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -65,6 +85,10 @@ export function createVeriTraceApp(
 
   app.get('/api/health', async (c) => {
     const hardware = await probeHardwareCapabilities();
+    const sidecarConfigured = defaultSidecarClient.isConfigured();
+    const sidecarHealth = sidecarConfigured
+      ? await defaultSidecarClient.healthCheck()
+      : null;
     return c.json({
       status: 'ok',
       service: 'veritrace-open',
@@ -72,6 +96,9 @@ export function createVeriTraceApp(
       mirror_mode: engine.assetManager.mirrorMode,
       cache_dir: engine.assetManager.cacheDir,
       l2_configured: Boolean(process.env.VERITRACE_L2_BASE_URL),
+      sidecar_configured: sidecarConfigured,
+      sidecar_health: sidecarHealth,
+      onnx_cached_sessions: defaultOnnxSessionManager.getCachedModelCount(),
       plugin_count: engine.registry.list().length,
       hardware: {
         platform: hardware.platform,
@@ -80,6 +107,26 @@ export function createVeriTraceApp(
         preferred_providers: hardware.preferredProviders,
         onnx_runtime: hardware.onnxRuntimePackage,
       },
+    });
+  });
+
+  app.get('/api/assets', (c) => {
+    for (const asset of DEFAULT_ONNX_ASSETS) {
+      engine.assetManager.registerAsset(asset);
+    }
+    const assets = engine.assetManager.listRegisteredAssets().map((a) => ({
+      id: a.id,
+      license: a.license,
+      description: a.description,
+      file_name: a.fileName,
+      hugging_face_repo: a.huggingFaceRepo ?? null,
+      downloaded: engine.assetManager.hasAsset(a.id),
+      local_path: engine.assetManager.resolveAssetPath(a.id),
+    }));
+    return c.json({
+      mirror_mode: engine.assetManager.mirrorMode,
+      cache_dir: engine.assetManager.cacheDir,
+      assets,
     });
   });
 

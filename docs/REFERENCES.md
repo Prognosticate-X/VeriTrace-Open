@@ -2,91 +2,56 @@
 
 本文档汇总了 VeriTrace 在各层取证算法（`L0` / `L1` / `L2`）及分数校准引擎中落地或对标验证的学术论文与行业技术标准，所有文献条目均可在代码 [`src/core/references.ts`](../src/core/references.ts) 中以结构化 `CitationReference` 格式随取证报告一同输出。
 
----
-
 ## 1. L0 硬取证与数字溯源标准（Provenance & Metadata）
 
 1. **C2PA Technical Specification v2.1 (ISO/IEC 19566-5 JUMBF)**
    - **机构**：Coalition for Content Provenance and Authenticity (C2PA), 2024
    - **规范链接**：<https://c2pa.org/specifications/specifications/2.1/specs/C2PA_Specification.html>
-   - **工程落地**：[`src/plugins/l0/c2pa-verifier.ts`](../src/plugins/l0/c2pa-verifier.ts)
-   - **说明**：定义 JPEG (`APP11` `JP`)、PNG (`caBX`)、WebP (`C2PA`) 与 MP4/MOV (`uuid: d8fec3d6-1b0e-483c-9297-5828877ec481`) 中的 JUMBF 溯源容器格式，以及 IPTC `trainedAlgorithmicMedia` AI 生成声明字段。
-
----
+   - **工程落地**：[`src/plugins/l0/c2pa-verifier.ts`](../src/plugins/l0/c2pa-verifier.ts)（规划升级至官方 MIT `@contentauth/c2pa-web` WASM 完整签名校验）
 
 ## 2. L1 / L2 文本取证（AI-Generated Text Detection）
 
-2. **GLTR: Statistical Detection and Visualization of Generated Text**
-   - **作者**：Sebastian Gehrmann, Hendrik Strobelt, Alexander M. Rush
-   - **发表**：Proceedings of the 57th Annual Meeting of the Association for Computational Linguistics (**ACL 2019**): System Demonstrations
-   - **论文链接**：<https://arxiv.org/abs/1906.04043>
-   - **工程落地**：[`src/plugins/l1/text-detector.ts`](../src/plugins/l1/text-detector.ts)（统计熵、句长突发性与可解释特征可视化基线）
-   - **说明**：奠定了基于词元分布可预测性与统计特征辅助人类取证的思路，实验表明结合可视化统计特征可将非专业人员识别率从 54% 提升至 72%。
-
-3. **RADAR: Robust AI-Text Detection via Adversarial Learning**
-   - **作者**：Xiaomeng Hu, Pin-Yu Chen, Tsung-Yi Ho
-   - **发表**：Advances in Neural Information Processing Systems (**NeurIPS 2023**)
-   - **论文链接**：<https://arxiv.org/abs/2307.03838>
-   - **开源代码**：<https://github.com/IBM-Labs/RADAR>
-   - **工程落地**：[`src/plugins/l1/text-detector.ts`](../src/plugins/l1/text-detector.ts)（`RADAR_ONNX_ASSET` 离线量化 ONNX 权重拉取槽位）
-   - **说明**：通过“改写器 + 检测器”对抗博弈训练 RoBERTa 检测器，显著增强对抗 LLM 二次改写（paraphrasing）的鲁棒性。
-
-4. **Fast-DetectGPT: Efficient Zero-Shot Detection of Machine-Generated Text via Conditional Probability Curvature**
-   - **作者**：Guangsheng Bao, Yanbin Zhao, Zhiyang Teng, Linyi Yang, Yue Zhang
-   - **发表**：International Conference on Learning Representations (**ICLR 2024**)
-   - **论文链接**：<https://arxiv.org/abs/2310.05130>
-   - **开源代码**：<https://github.com/baoguangsheng/fast-detect-gpt>
-   - **工程落地**：[`src/plugins/l2/openai-mllm.ts`](../src/plugins/l2/openai-mllm.ts)（L2 文本深度取证与条件概率曲率 / `logprobs` 扩展方向）
-   - **说明**：用条件概率曲率（conditional probability curvature）替代 DetectGPT 昂贵的文本扰动步骤，检测速度提升约 340× 且相对准确率提升约 75%。
-
-5. **Spotting LLMs With Binoculars: Zero-Shot Detection of Machine-Generated Text**
-   - **作者**：Abhimanyu Hans, Avi Schwarzschild, Valeriia Cherepanova, Hamid Kazemi, Aniruddha Saha, Micah Goldblum, Tom Goldstein, Jonas Geiping
-   - **发表**：International Conference on Machine Learning (**ICML 2024**)
-   - **论文链接**：<https://arxiv.org/abs/2401.12070>
-   - **开源代码**：<https://github.com/ahans30/Binoculars>
-   - **工程落地**：L2 零样本双模型困惑度/交叉困惑度对比方案（用于评估低误报率场景，0.01% FPR 下对主流 LLM 检测率超 90%）。
-
----
+2. **GLTR: Statistical Detection and Visualization of Generated Text** — **ACL 2019** (<https://arxiv.org/abs/1906.04043>)
+   - **工程落地**：[`src/plugins/l1/text-detector.ts`](../src/plugins/l1/text-detector.ts)（统计熵、句长突发性与话语模板基线）
+3. **Multiscale Positive-Unlabeled Detection of AI-Generated Texts (MPU)** — **ICLR 2024 Spotlight** (<https://arxiv.org/abs/2305.18149>)
+   - **开源代码**：<https://github.com/YuchuanTian/AIGC_text_detector>（Apache-2.0，含中英双语与短文本变体）
+   - **工程落地**：[`src/plugins/l1/text-detector.ts`](../src/plugins/l1/text-detector.ts)（`MPU_ZH_ONNX_ASSET` / `MPU_EN_ONNX_ASSET` 中英双语 L1 槽位，替代非商用的 `RADAR-Vicuna-7B`）
+4. **D&R: Recovery-based AI-Generated Text Detection via a Single Black-box Recovery** — **ICLR 2026** (<https://openreview.net/forum?id=FiMZSxo4DO>)
+   - **工程落地**：[`src/plugins/l2/recovery-detector.ts`](../src/plugins/l2/recovery-detector.ts)（局部窗口打乱 WCS + 单次黑盒 LLM 恢复一致性检测，无需 `logprobs`）
+5. **Fast-DetectGPT: Conditional Probability Curvature** — **ICLR 2024** (<https://arxiv.org/abs/2310.05130>，MIT <https://github.com/baoguangsheng/fast-detect-gpt>)
+   - **工程落地**：[`src/runtime/sidecar-client.ts`](../src/runtime/sidecar-client.ts)（Python GPU Sidecar 文本深度检测挂载点）
+6. **LASTDE / LASTDE++: Training-free LLM-generated Text Detection by Mining Token Probability Sequences** — **ICLR 2025** (<https://github.com/TrustMedia-zju/Lastde_Detector>)
+   - **工程落地**：GPU Sidecar 免训练词元概率序列检测扩展方向
+7. **Spotting LLMs With Binoculars** — **ICML 2024** (<https://arxiv.org/abs/2401.12070>，BSD-3-Clause <https://github.com/ahans30/Binoculars>)
+   - **工程落地**：低误报双模型交叉困惑度对比方案（Sidecar 扩展）
+8. **MarkLLM: An Open-Source Toolkit for LLM Watermarking** — **EMNLP 2024 Demo** (<https://github.com/THU-BPM/MarkLLM>，Apache-2.0)
+   - **工程落地**：可选文本水印核验扩展模块（SynthID-Text / KGW / SemStamp）
+9. **RADAR: Robust AI-Text Detection via Adversarial Learning** — **NeurIPS 2023** (<https://arxiv.org/abs/2307.03838>)
+   - **合规说明**：仅作学术参考；因 `TrustSafeAI/RADAR-Vicuna-7B` 权重继承自 Vicuna-7B-v1.1 属非商用协议，已从 `VeriTrace-Open` 默认 ONNX 槽位移除。
 
 ## 3. L1 / L2 图像与多模态取证（Image & MLLM Forensics）
 
-6. **Towards Universal Fake Image Detectors that Generalize Across Generative Models (UnivFD)**
-   - **作者**：Utkarsh Ojha, Yuheng Li, Yong Jae Lee
-   - **发表**：IEEE/CVF Conference on Computer Vision and Pattern Recognition (**CVPR 2023**)
-   - **论文链接**：<https://arxiv.org/abs/2302.10174>
-   - **开源代码**：<https://github.com/Yuheng-Li/UniversalFakeDetect>
-   - **工程落地**：[`src/plugins/l1/image-detector.ts`](../src/plugins/l1/image-detector.ts)（`UNIVFD_CLIP_ONNX_ASSET` 抗压缩 CLIP ViT-L/14 ONNX 槽位）
-   - **说明**：揭示了传统端到端真假分类器的“Sink Class”过拟合现象，证明冻结的 CLIP ViT-L/14 特征空间加轻量线性分类头在跨生成器泛化及 JPEG 压缩/高斯模糊扰动下具有极强鲁棒性。
+10. **Community Forensics: Using Thousands of Generators to Train Fake Image Detectors** — **CVPR 2025** (<https://arxiv.org/abs/2411.04125>，MIT <https://github.com/JeongsooP/Community-Forensics>)
+    - **工程落地**：[`src/plugins/l1/image-detector.ts`](../src/plugins/l1/image-detector.ts)（`COMMFOR_ONNX_ASSET` 高精度低误报门控槽位，UI 截图 0/200 误报）
+11. **AIDE: A Sanity Check for AI-generated Image Detection** — **ICLR 2025** (<https://arxiv.org/abs/2406.19435>，MIT <https://github.com/shilinyan99/AIDE>)
+    - **工程落地**：社交平台重压缩场景双流 MoE 检测（通过 GPU Sidecar 或离线 ONNX 接入；注意 Chameleon 数据集仅限学术）
+12. **Effort: Orthogonal Subspace Decomposition for Generalizable AI-Generated Image Detection** — **ICML 2025 Oral** (<https://icml.cc/virtual/2025/oral/47242>)
+    - **工程落地**：SVD 正交子空间微调权重折叠后零额外推理开销，规划用于 `VeriTrace-Pro` 私有抗压缩权重增量更新
+13. **Towards Universal Fake Image Detectors (UnivFD)** — **CVPR 2023** (<https://arxiv.org/abs/2302.10174>，MIT <https://github.com/WisconsinAIVision/UniversalFakeDetect>)
+14. **On the Detection of Synthetic Images Generated by Diffusion Models** — **IEEE ICASSP 2023** (<https://arxiv.org/abs/2211.00680>)
+    - **工程落地**：[`src/plugins/l1/image-detector.ts`](../src/plugins/l1/image-detector.ts)（JPEG DQT 压缩质量与多重压缩痕迹检测）
+15. **FakeShield: Explainable Image Forgery Detection and Localization via MLLMs** — **ICLR 2025** (<https://github.com/zhipeixu/FakeShield>，Apache-2.0)
+    - **工程落地**：L2 领域标签取证提示词设计与 GPU Sidecar 局部篡改定位参考
+16. **Can ChatGPT Detect DeepFakes? (MLLM Media Forensics)** — **CVPRW 2024** (<https://arxiv.org/abs/2403.14077>)
 
-7. **On the Detection of Synthetic Images Generated by Diffusion Models**
-   - **作者**：Riccardo Corvi, Davide Cozzolino, Giada Zingarini, Giovanni Poggi, Koki Nagano, Luisa Verdoliva
-   - **发表**：IEEE International Conference on Acoustics, Speech and Signal Processing (**ICASSP 2023**)
-   - **论文链接**：<https://arxiv.org/abs/2211.00680>
-   - **开源代码**：<https://github.com/grip-unina/DMimageDetection>
-   - **工程落地**：[`src/plugins/l1/image-detector.ts`](../src/plugins/l1/image-detector.ts)（社交平台 JPEG 二次压缩检测与抗压缩告警逻辑）
-   - **说明**：系统分析扩散模型（Stable Diffusion / DALL-E 2 / GLIDE）留下的频域取证痕迹，并重点评测了社交平台缩放与 JPEG 压缩后高频噪声检测器的性能衰减规律。
+## 4. L1 / L2 视频取证（Video Forensics）
 
-8. **DINOv2: Learning Robust Visual Features without Supervision**
-   - **作者**：Maxime Oquab, Timothée Darcet, Théo Moutakanni, Huy V. Vo, et al. (Meta AI Research)
-   - **发表**：Transactions on Machine Learning Research (**TMLR 2024**)
-   - **论文链接**：<https://arxiv.org/abs/2304.07193>
-   - **工程落地**：[`src/plugins/l1/image-detector.ts`](../src/plugins/l1/image-detector.ts)（`DINOV2_FORENSIC_ONNX_ASSET` 自监督抗压缩视觉骨干网槽位）
-   - **说明**：证明在 LVD-142M 上大规模自监督训练的冻结 ViT 视觉特征无需微调即可作为极强鲁棒性的通用视觉表征底座。
+17. **D3: Training-Free AI-Generated Video Detection Using Second-Order Features** — **ICCV 2025** (<https://arxiv.org/abs/2508.00701>，MIT <https://github.com/Zig-HS/D3>)
+    - **工程落地**：[`src/plugins/l1/video-detector.ts`](../src/plugins/l1/video-detector.ts)（纯 TS 二阶时序特征差异计算 + `D3_XCLIP_ONNX_ASSET` 槽位）
+18. **BusterX: MLLM-Powered AI-Generated Video Forgery Detection and Explanation** — **NeurIPS 2026** (<https://github.com/l8cv/BusterX>，BSD-3-Clause)
+    - **工程落地**：可选跨模态图+视频 L2 GPU Sidecar 旗舰端点
 
-9. **Can ChatGPT Detect DeepFakes? A Study of Using Multimodal Large Language Models for Media Forensics**
-   - **作者**：Shan Jia, Reilin Lyu, Kangran Zhao, Yize Chen, Zhiyuan Yan, Yan Ju, Chuanbo Hu, Xin Li, Baoyuan Wu, Siwei Lyu
-   - **发表**：IEEE/CVF Conference on Computer Vision and Pattern Recognition Workshops (**CVPRW 2024**), pp. 4324–4333
-   - **论文链接**：<https://arxiv.org/abs/2403.14077>
-   - **工程落地**：[`src/plugins/l2/prompt-templates.ts`](../src/plugins/l2/prompt-templates.ts) 与 [`src/plugins/l2/openai-mllm.ts`](../src/plugins/l2/openai-mllm.ts)（通用取证、电商仅退款假图、证件篡改三套结构化提示词模板）
-   - **说明**：系统评测了 MLLM 在媒体取证中的能力边界——虽在原始像素信号层面弱于专用检测器，但在社交平台压缩后图像上具备较强语义与物理违和感定位能力，且能输出人类可读的自然语言取证解释。
+## 5. 分数校准层（Score Calibration）
 
----
-
-## 4. 分数校准层（Score Calibration）
-
-10. **On Calibration of Modern Neural Networks**
-   - **作者**：Chuan Guo, Geoff Pleiss, Yu Sun, Kilian Q. Weinberger
-   - **发表**：International Conference on Machine Learning (**ICML 2017**)
-   - **论文链接**：<https://arxiv.org/abs/1706.04599>
-   - **工程落地**：[`src/core/calibration.ts`](../src/core/calibration.ts)（`applyTemperatureScaling` 与不确定区间 `[0.35, 0.65]` 保护机制）
-   - **说明**：证明现代深度神经网络普遍存在过度自信（overconfidence）问题，单参数温度缩放（Temperature Scaling）在不改变排序准确率的前提下能有效校准输出概率分布。
+19. **On Calibration of Modern Neural Networks (Temperature Scaling)** — **ICML 2017** (<https://arxiv.org/abs/1706.04599>)
+    - **工程落地**：[`src/core/calibration.ts`](../src/core/calibration.ts)（分模态温度缩放 $T_{\text{text}}, T_{\text{image}}, T_{\text{video}}$ + 全局生成与局部篡改解耦评分）

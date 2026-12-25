@@ -6,20 +6,49 @@ import type {
 } from '../../core/plugin.js';
 import { ACADEMIC_REFERENCES } from '../../core/references.js';
 import type { MediaInput, PluginEvidence } from '../../core/schema.js';
+import {
+  encodeTextForOnnx,
+  logitsToAiProbability,
+} from '../../runtime/onnx-preprocess.js';
+import { defaultOnnxSessionManager } from '../../runtime/onnx-session.js';
+import { defaultSidecarClient } from '../../runtime/sidecar-client.js';
 
 /**
- * Optional ONNX asset descriptor for RADAR (Hu et al., NeurIPS 2023) RoBERTa detector.
- * Pulled lazily via Asset Manager when ONNX mode is enabled; never committed to Git.
+ * MIT-licensed pre-quantized ONNX conversion of desklib/ai-text-detector-v1.01
+ * (DeBERTa-v3-large, 8-bit weights / FP32 activations, RAID benchmark leader).
+ * Replaces non-commercial RADAR-Vicuna-7B weights for clean Apache-2.0 Open-Core compliance.
  */
-export const RADAR_ONNX_ASSET: AssetDescriptor = {
-  id: 'l1-text-radar-onnx',
-  name: 'RADAR RoBERTa-Large Quantized ONNX',
-  version: '1.0.0',
-  fileName: 'models/text/radar-roberta-int8.onnx',
-  url: 'https://huggingface.co/TrustSafeAI/RADAR-Vicuna-7B/resolve/main/onnx/model_quantized.onnx',
-  mirrorUrl:
-    'https://hf-mirror.com/TrustSafeAI/RADAR-Vicuna-7B/resolve/main/onnx/model_quantized.onnx',
-  sha256: '',
+export const DESKLIB_ONNX_ASSET: AssetDescriptor = {
+  id: 'l1-text-desklib-en-onnx',
+  name: 'Desklib DeBERTa-v3-Large AI Text Detector (MIT Quantized ONNX)',
+  version: '1.0.1',
+  fileName: 'models/text/desklib/desklib-deberta-v3-q8w-fp32a.onnx',
+  url: 'https://huggingface.co/anusreevjn/ai-detector-onnx',
+  sha256: '18486ab6ecc62e67c2fb98b1f03928a2bbf68e5d553d7259e3c39e8c0d831b9d',
+};
+
+/**
+ * Apache-2.0 Bilingual Chinese MPU Detector (Tian et al., ICLR 2024 Spotlight).
+ */
+export const MPU_ZH_ONNX_ASSET: AssetDescriptor = {
+  id: 'l1-text-mpu-zh-onnx',
+  name: 'MPU Chinese AI Text Detector (Apache-2.0 ONNX)',
+  version: '2.0.0',
+  fileName: 'models/text/mpu-zh/mpu-aigc-detector-zh.onnx',
+  url: 'https://huggingface.co/yuchuantian/AIGC_detector_zhv2',
+  sha256: '6352fca2cc9be916f37a8d19c61e380e02dd6be32b77162efd256e9b05819d6c',
+};
+
+/**
+ * Apache-2.0 English MPU Detector (Tian et al., ICLR 2024 Spotlight).
+ */
+export const MPU_EN_ONNX_ASSET: AssetDescriptor = {
+  id: 'l1-text-mpu-en-onnx',
+  name: 'MPU English AI Text Detector (Apache-2.0 ONNX)',
+  version: '2.0.0',
+  fileName: 'models/text/mpu-en/mpu-aigc-detector-en.onnx',
+  url: 'https://huggingface.co/yuchuantian/AIGC_detector_env2',
+  sha256: 'ded6cc42c20c74af1d437e935b486356368747d672c08af3b74f28779f096b6d',
 };
 
 const MIN_TEXT_LENGTH = 50;
@@ -49,7 +78,7 @@ const AI_DISCOURSE_MARKERS_EN = [
   'it is worth noting',
   'it is important to note',
   'delve into',
-  'in today\'s fast-paced',
+  "in today's fast-paced",
   'testament to',
   'a tapestry of',
   'comprehensive overview',
@@ -59,10 +88,19 @@ const AI_DISCOURSE_MARKERS_EN = [
   'in summary',
 ];
 
-/**
- * Detects whether the input is predominantly source code so we abstain
- * instead of issuing false-positive AI verdicts on code snippets.
- */
+export type DetectedTextScript = 'zh' | 'en' | 'mixed';
+
+export function detectPrimaryTextScript(text: string): DetectedTextScript {
+  const cjkCount = text.match(/[\u4e00-\u9fff]/g)?.length ?? 0;
+  const latinCount = text.match(/[a-zA-Z]/g)?.length ?? 0;
+  const total = cjkCount + latinCount;
+  if (total === 0) return 'mixed';
+  const cjkRatio = cjkCount / total;
+  if (cjkRatio >= 0.45) return 'zh';
+  if (cjkRatio <= 0.1) return 'en';
+  return 'mixed';
+}
+
 export function isLikelySourceCode(text: string): boolean {
   const trimmed = text.trim();
   if (/^```[\s\S]*```$/.test(trimmed)) return true;
@@ -86,14 +124,13 @@ export function isLikelySourceCode(text: string): boolean {
   const symbolMatches = trimmed.match(/[{}()[\];=<>]/g)?.length ?? 0;
   const symbolDensity = symbolMatches / Math.max(1, trimmed.length);
 
-  return codeLineRatio >= 0.45 || (symbolDensity >= 0.08 && codeLineRatio >= 0.25);
+  return (
+    codeLineRatio >= 0.45 || (symbolDensity >= 0.08 && codeLineRatio >= 0.25)
+  );
 }
 
 function tokenizeMixed(text: string): string[] {
-  // Split into English/numeric words OR individual CJK characters
-  const matches = text
-    .toLowerCase()
-    .match(/[a-z0-9']+|[\u4e00-\u9fff]/g);
+  const matches = text.toLowerCase().match(/[a-z0-9']+|[\u4e00-\u9fff]/g);
   return matches ?? [];
 }
 
@@ -119,23 +156,23 @@ function shannonEntropy(tokens: string[]): number {
 }
 
 /**
- * L1 Text Forensics Plugin.
- * Implements strict short-text (<50 chars) & source-code abstention guardrails,
- * plus a zero-compile stylometric & entropy statistical baseline grounded in
- * GLTR (ACL 2019) and ready for RADAR (NeurIPS 2023) ONNX model acceleration.
+ * L1 Text Forensics Plugin (Apache-2.0 / MIT Clean).
+ * - Guardrails: strict short-text (<50 chars) & source-code abstention
+ * - Real ONNX execution via OnnxSessionManager + pure-TS tokenizer.json encoder (768-token [SEP] safe)
+ * - Optional Python GPU Sidecar (Fast-DetectGPT / LASTDE++) -> zero-compile stylometry fallback
  */
 export class L1TextDetectorPlugin implements ForensicPlugin {
   readonly id = 'l1-text-detector';
-  readonly name = 'L1 Text Statistical & ONNX Detector';
-  readonly version = '0.1.0';
+  readonly name = 'L1 Bilingual Text Statistical, ONNX & Sidecar Detector';
+  readonly version = '0.3.0';
   readonly description =
-    '零编译文本统计特征初筛器（突发性/词汇熵/话语模板密度），支持短文本与代码防误报拒识，预留 RADAR ONNX 权重加速槽位';
+    '中英双语零编译文本取证插件（短文本/代码拒识 + 真实 ONNX 推理闭环 + 可选 GPU Sidecar 桥接）';
   readonly layer = 'L1' as const;
   readonly supportedModalities: Array<'text'> = ['text'];
 
   async ensureAssets(_assetManager: AssetManager): Promise<void> {
-    // Runs zero-dependency statistical baseline out of the box;
-    // ONNX asset is optional and pulled only when explicitly requested.
+    // Runs zero-dependency stylometric baseline out of the box;
+    // ONNX assets are pulled lazily when explicitly requested.
   }
 
   async analyze(
@@ -145,7 +182,6 @@ export class L1TextDetectorPlugin implements ForensicPlugin {
     const start = performance.now();
     const text = (input.text ?? '').trim();
 
-    // Guardrail 1: Short text abstention (< 50 chars)
     if (text.length < MIN_TEXT_LENGTH) {
       return {
         plugin_id: this.id,
@@ -161,10 +197,13 @@ export class L1TextDetectorPlugin implements ForensicPlugin {
         ],
         references: [
           ACADEMIC_REFERENCES.GLTR_2019,
-          ACADEMIC_REFERENCES.RADAR_2023,
+          ACADEMIC_REFERENCES.MPU_2024,
         ],
         artifacts: {
-          metadata_fields: { char_count: text.length, abstain_reason: 'too_short' },
+          metadata_fields: {
+            char_count: text.length,
+            abstain_reason: 'too_short',
+          },
           bounding_boxes: [],
           timestamps_sec: [],
         },
@@ -172,7 +211,6 @@ export class L1TextDetectorPlugin implements ForensicPlugin {
       };
     }
 
-    // Guardrail 2: Pure source code abstention
     if (isLikelySourceCode(text)) {
       return {
         plugin_id: this.id,
@@ -182,11 +220,15 @@ export class L1TextDetectorPlugin implements ForensicPlugin {
         reliability: 0,
         is_hard_ai_signature: false,
         abstained: true,
-        summary: '检测到输入主要为程序源代码，常规自然语言统计检测极易误报，已主动拒识。',
+        summary:
+          '检测到输入主要为程序源代码，常规自然语言统计检测极易误报，已主动拒识。',
         warnings: ['纯代码文本不适用通用 AIGC 文本检测模型。'],
         references: [ACADEMIC_REFERENCES.GLTR_2019],
         artifacts: {
-          metadata_fields: { char_count: text.length, abstain_reason: 'source_code' },
+          metadata_fields: {
+            char_count: text.length,
+            abstain_reason: 'source_code',
+          },
           bounding_boxes: [],
           timestamps_sec: [],
         },
@@ -194,13 +236,49 @@ export class L1TextDetectorPlugin implements ForensicPlugin {
       };
     }
 
+    const script = detectPrimaryTextScript(text);
+    const preferredAsset =
+      script === 'zh' ? MPU_ZH_ONNX_ASSET : DESKLIB_ONNX_ASSET;
+    const maxSeqLen = preferredAsset.id === DESKLIB_ONNX_ASSET.id ? 768 : 512;
+
+    const onnxRuntimeInfo = await defaultOnnxSessionManager.getRuntimeInfo();
+    const localModelPath = context.assetManager.resolveAssetPath(
+      preferredAsset.id,
+    );
+
+    // Attempt real local ONNX inference when both runtime and local model + tokenizer.json exist
+    let onnxScore: number | null = null;
+    if (onnxRuntimeInfo.available && localModelPath) {
+      const encoded = await encodeTextForOnnx(text, localModelPath, maxSeqLen);
+      if (encoded) {
+        try {
+          const outputs = await defaultOnnxSessionManager.run(
+            localModelPath,
+            encoded.feeds,
+          );
+          if (outputs) {
+            const firstOut = Object.values(outputs)[0];
+            if (firstOut) {
+              onnxScore = logitsToAiProbability(firstOut.data);
+            }
+          }
+        } catch {
+          // Graceful fallback to stylometry / sidecar if ONNX inference errors
+        }
+      }
+    }
+
+    const sidecarResult =
+      !context.options.disableL2 && defaultSidecarClient.isConfigured()
+        ? await defaultSidecarClient.analyzeText(text, 'auto')
+        : null;
+
     const tokens = tokenizeMixed(text);
     const sentences = splitSentences(text);
     const uniqueTokens = new Set(tokens);
     const ttr = tokens.length > 0 ? uniqueTokens.size / tokens.length : 0;
     const entropy = shannonEntropy(tokens);
 
-    // Sentence length burstiness (coefficient of variation)
     const sentLengths = sentences.map((s) => tokenizeMixed(s).length);
     const meanLen =
       sentLengths.length > 0
@@ -213,60 +291,78 @@ export class L1TextDetectorPlugin implements ForensicPlugin {
         : 0;
     const burstinessCv = meanLen > 0 ? Math.sqrt(variance) / meanLen : 0;
 
-    // Formulaic LLM discourse markers
     const lowerText = text.toLowerCase();
     const matchedZh = AI_DISCOURSE_MARKERS_ZH.filter((m) => text.includes(m));
     const matchedEn = AI_DISCOURSE_MARKERS_EN.filter((m) =>
       lowerText.includes(m),
     );
     const matchedMarkers = [...matchedZh, ...matchedEn];
-    const markerDensity =
-      matchedMarkers.length / Math.max(1, sentences.length);
+    const markerDensity = matchedMarkers.length / Math.max(1, sentences.length);
 
-    // Structured bullet/list regularity (LLMs frequently output symmetric numbered/bulleted lists)
     const listLines = text
       .split(/\r?\n/)
       .filter((l) => /^\s*(\d+\.|[-*•])\s+/.test(l)).length;
     const hasHeavyListFormatting = listLines >= 3;
 
-    // Combine interpretable signals into a bounded [0.05, 0.92] score
-    let score = 0.42;
-
-    // Low burstiness (very uniform sentence lengths) pushes toward AI
+    let stylometryScore = 0.42;
     if (sentences.length >= 3) {
-      if (burstinessCv < 0.25) score += 0.16;
-      else if (burstinessCv < 0.4) score += 0.06;
-      else if (burstinessCv > 0.65) score -= 0.16;
+      if (burstinessCv < 0.25) stylometryScore += 0.16;
+      else if (burstinessCv < 0.4) stylometryScore += 0.06;
+      else if (burstinessCv > 0.65) stylometryScore -= 0.16;
     }
-
-    // Discourse markers strongly correlate with unedited LLM prose
-    score += Math.min(0.28, matchedMarkers.length * 0.09 + markerDensity * 0.15);
-
-    // Moderate-to-low lexical diversity on longer passages
+    stylometryScore += Math.min(
+      0.28,
+      matchedMarkers.length * 0.09 + markerDensity * 0.15,
+    );
     if (tokens.length >= 80) {
-      if (ttr < 0.48) score += 0.08;
-      else if (ttr > 0.72) score -= 0.1;
+      if (ttr < 0.48) stylometryScore += 0.08;
+      else if (ttr > 0.72) stylometryScore -= 0.1;
+    }
+    if (hasHeavyListFormatting) stylometryScore += 0.07;
+    if (entropy > 6.8) stylometryScore -= 0.08;
+
+    const boundedStylometry = Math.min(0.92, Math.max(0.08, stylometryScore));
+
+    // Fusion priority: Sidecar + ONNX > ONNX + Stylometry > Sidecar + Stylometry > Stylometry
+    let rawScore: number;
+    let mode: string;
+    if (onnxScore !== null && sidecarResult) {
+      rawScore = Number(
+        (0.45 * onnxScore + 0.45 * sidecarResult.score + 0.1 * boundedStylometry).toFixed(4),
+      );
+      mode = `onnx_plus_sidecar_${sidecarResult.detector}`;
+    } else if (onnxScore !== null) {
+      rawScore = Number((0.82 * onnxScore + 0.18 * boundedStylometry).toFixed(4));
+      mode = `onnx_live_${preferredAsset.id}`;
+    } else if (sidecarResult) {
+      rawScore = Number(
+        (0.75 * sidecarResult.score + 0.25 * boundedStylometry).toFixed(4),
+      );
+      mode = `hybrid_sidecar_${sidecarResult.detector}`;
+    } else {
+      rawScore = Number(boundedStylometry.toFixed(4));
+      mode = 'stylometry_baseline';
     }
 
-    if (hasHeavyListFormatting) {
-      score += 0.07;
-    }
-
-    // Very high entropy / quirky human phrasing lowers score
-    if (entropy > 6.8) {
-      score -= 0.08;
-    }
-
-    const rawScore = Number(Math.min(0.92, Math.max(0.08, score)).toFixed(4));
-    const onnxModelPresent = context.assetManager.hasAsset(RADAR_ONNX_ASSET.id);
-
-    // Reliability scales with text length (longer texts have higher statistical stability)
     const lengthFactor = Math.min(1, text.length / 400);
-    const reliability = Number((0.45 + 0.35 * lengthFactor).toFixed(2));
+    const reliability = Number(
+      (onnxScore !== null || sidecarResult
+        ? Math.min(0.94, 0.8 + 0.14 * lengthFactor)
+        : 0.45 + 0.35 * lengthFactor
+      ).toFixed(2),
+    );
 
     const summaryParts: string[] = [
-      `L1 统计特征初筛完成（字符数: ${text.length}，句子数: ${sentences.length}，句长变异系数 Burstiness CV: ${burstinessCv.toFixed(2)}，词元熵: ${entropy.toFixed(2)} bits）。`,
+      `L1 文本取证完成（语言路由: ${script}，模式: ${mode}，字符数: ${text.length}，句长突发性 CV: ${burstinessCv.toFixed(2)}，词元熵: ${entropy.toFixed(2)} bits）。`,
     ];
+    if (onnxScore !== null) {
+      summaryParts.push(
+        `本地 ONNX 模型（${preferredAsset.id}）AI 概率: ${(onnxScore * 100).toFixed(1)}%。`,
+      );
+    }
+    if (sidecarResult?.summary) {
+      summaryParts.push(`GPU Sidecar 结论: ${sidecarResult.summary}`);
+    }
     if (matchedMarkers.length > 0) {
       summaryParts.push(
         `命中 ${matchedMarkers.length} 处高频 LLM 话语衔接模板（${matchedMarkers.slice(0, 4).join('、')}）。`,
@@ -283,15 +379,33 @@ export class L1TextDetectorPlugin implements ForensicPlugin {
       abstained: false,
       summary: summaryParts.join(' '),
       warnings: [
-        '经人工润色或二次改写后，统计与分类模型的检测准确率会明显下降；疑难样本建议开启 L2 深度推理。',
+        '经人工润色或二次改写后，统计与分类模型的检测准确率会明显下降；疑难样本建议开启 L2 深度推理或 D&R 恢复一致性校验。',
       ],
       references: [
         ACADEMIC_REFERENCES.GLTR_2019,
-        ACADEMIC_REFERENCES.RADAR_2023,
+        ACADEMIC_REFERENCES.MPU_2024,
+        ...(sidecarResult
+          ? [
+              ACADEMIC_REFERENCES.FAST_DETECTGPT_2024,
+              ACADEMIC_REFERENCES.LASTDE_2025,
+            ]
+          : []),
       ],
       artifacts: {
         metadata_fields: {
-          mode: onnxModelPresent ? 'onnx_ready_plus_stylometry' : 'stylometry_baseline',
+          mode,
+          inference_backend:
+            onnxScore !== null
+              ? 'onnx'
+              : sidecarResult
+                ? 'sidecar'
+                : 'heuristic',
+          detected_script: script,
+          routed_onnx_asset: preferredAsset.id,
+          onnx_runtime_available: onnxRuntimeInfo.available,
+          onnx_model_present: Boolean(localModelPath),
+          onnx_live_score: onnxScore,
+          sidecar_used: Boolean(sidecarResult),
           char_count: text.length,
           token_count: tokens.length,
           sentence_count: sentences.length,

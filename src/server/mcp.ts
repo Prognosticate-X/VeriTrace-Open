@@ -1,7 +1,29 @@
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
-import { createDefaultVeriTraceEngine } from '../index.js';
+import {
+  COMMFOR_ONNX_ASSET,
+  createDefaultVeriTraceEngine,
+  D3_XCLIP_ONNX_ASSET,
+  defaultSidecarClient,
+  DESKLIB_ONNX_ASSET,
+  MPU_EN_ONNX_ASSET,
+  MPU_ZH_ONNX_ASSET,
+  SIGLIP_AI_DETECTOR_ONNX_ASSET,
+  UNIVFD_CLIP_ONNX_ASSET,
+  type AssetDescriptor,
+  type L2PromptPreset,
+} from '../index.js';
 import { inferMediaType } from './api.js';
+
+const MCP_BUILTIN_ASSETS: AssetDescriptor[] = [
+  DESKLIB_ONNX_ASSET,
+  MPU_ZH_ONNX_ASSET,
+  MPU_EN_ONNX_ASSET,
+  COMMFOR_ONNX_ASSET,
+  SIGLIP_AI_DETECTOR_ONNX_ASSET,
+  UNIVFD_CLIP_ONNX_ASSET,
+  D3_XCLIP_ONNX_ASSET,
+];
 
 interface JsonRpcRequest {
   jsonrpc: '2.0';
@@ -58,7 +80,7 @@ export function startMcpServer(): void {
         result: {
           protocolVersion: '2024-11-05',
           capabilities: { tools: {} },
-          serverInfo: { name: 'veritrace-open', version: '0.1.0' },
+          serverInfo: { name: 'veritrace-open', version: '0.2.0' },
         },
       });
       return;
@@ -73,7 +95,7 @@ export function startMcpServer(): void {
             {
               name: 'veritrace_analyze_text',
               description:
-                'Run VeriTrace L0->L1->L2 forensic analysis on a text string and return an Evidence JSON report.',
+                'Run VeriTrace L0->L1->L2 forensic analysis on a text string and return an Evidence JSON report with calibrated_score, synthetic_generation_score, and local_tampering_score.',
               inputSchema: {
                 type: 'object',
                 properties: {
@@ -87,13 +109,18 @@ export function startMcpServer(): void {
             {
               name: 'veritrace_analyze_file',
               description:
-                'Run VeriTrace L0->L1->L2 forensic analysis on a local image, video, or text file.',
+                'Run VeriTrace L0->L1->L2 forensic analysis on a local image, video, or text file, returning decoupled synthetic_generation_score and local_tampering_score.',
               inputSchema: {
                 type: 'object',
                 properties: {
                   filePath: { type: 'string', description: 'Absolute or relative path to media file' },
                   disableL2: { type: 'boolean', description: 'Run strictly offline without L2 MLLM' },
                   forceL2: { type: 'boolean', description: 'Force L2 deep reasoning' },
+                  l2PromptPreset: {
+                    type: 'string',
+                    enum: ['general', 'ecommerce_refund', 'document_tampering'],
+                    description: 'Optional L2 visual forensic prompt preset',
+                  },
                 },
                 required: ['filePath'],
               },
@@ -101,6 +128,16 @@ export function startMcpServer(): void {
             {
               name: 'veritrace_list_plugins',
               description: 'List all registered VeriTrace L0/L1/L2 forensic plugins.',
+              inputSchema: { type: 'object', properties: {} },
+            },
+            {
+              name: 'veritrace_list_assets',
+              description: 'List registered Apache-2.0/MIT ONNX model assets, mirror mode (hf-mirror default), and local download status.',
+              inputSchema: { type: 'object', properties: {} },
+            },
+            {
+              name: 'veritrace_sidecar_status',
+              description: 'Check optional Python GPU Sidecar configuration and /health connectivity (VERITRACE_SIDECAR_URL).',
               inputSchema: { type: 'object', properties: {} },
             },
           ],
@@ -152,10 +189,71 @@ export function startMcpServer(): void {
           return;
         }
 
+        if (toolName === 'veritrace_list_assets') {
+          for (const asset of MCP_BUILTIN_ASSETS) {
+            engine.assetManager.registerAsset(asset);
+          }
+          const assets = engine.assetManager.listRegisteredAssets().map((a) => ({
+            id: a.id,
+            license: a.license,
+            hugging_face_repo: a.huggingFaceRepo ?? null,
+            downloaded: engine.assetManager.hasAsset(a.id),
+            local_path: engine.assetManager.resolveAssetPath(a.id),
+          }));
+          writeResponse({
+            jsonrpc: '2.0',
+            id,
+            result: {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify(
+                    {
+                      mirror_mode: engine.assetManager.mirrorMode,
+                      cache_dir: engine.assetManager.cacheDir,
+                      assets,
+                    },
+                    null,
+                    2,
+                  ),
+                },
+              ],
+            },
+          });
+          return;
+        }
+
+        if (toolName === 'veritrace_sidecar_status') {
+          const configured = defaultSidecarClient.isConfigured();
+          const health = configured
+            ? await defaultSidecarClient.healthCheck()
+            : { ok: false, error: 'VERITRACE_SIDECAR_URL not configured' };
+          writeResponse({
+            jsonrpc: '2.0',
+            id,
+            result: {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({ configured, ...health }, null, 2),
+                },
+              ],
+            },
+          });
+          return;
+        }
+
         if (toolName === 'veritrace_analyze_file') {
           const filePath = String(args.filePath ?? '');
           const buffer = await readFile(filePath);
           const mediaType = inferMediaType(filePath);
+          const presetRaw = args.l2PromptPreset;
+          const l2PromptPreset: L2PromptPreset | undefined =
+            presetRaw === 'ecommerce_refund' ||
+            presetRaw === 'document_tampering' ||
+            presetRaw === 'general'
+              ? presetRaw
+              : undefined;
           const report = await engine.orchestrator.analyze(
             {
               mediaType,
@@ -167,6 +265,7 @@ export function startMcpServer(): void {
             {
               disableL2: Boolean(args.disableL2),
               forceL2: Boolean(args.forceL2),
+              l2PromptPreset,
             },
           );
           writeResponse({
