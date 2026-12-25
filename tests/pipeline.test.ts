@@ -16,6 +16,7 @@ import {
   detectPrimaryTextScript,
   encodeTextForOnnx,
   EvidenceReportSchema,
+  HfTokenizer,
   isLikelySourceCode,
   L2_IMAGE_PROMPT_TEMPLATES,
   LocalAssetManager,
@@ -402,5 +403,92 @@ export async function loadData(path: string): Promise<string> {
     expect(resolveTokenizerJsonPath(modelPath)).toBe(sidecarTok);
     const encSidecar = await encodeTextForOnnx('hello', modelPath);
     expect(encSidecar?.feeds.input_ids.data).toEqual(new BigInt64Array([1n, 42n, 2n]));
+  });
+
+  it('supports real WordPiece, ByteLevel BPE, and Unigram Viterbi tokenization with [SEP]-safe truncation', () => {
+    // WordPiece: BertNormalizer (CJK spacing + lowercase) + ## continuing subword
+    const wp = new HfTokenizer({
+      model: {
+        type: 'WordPiece',
+        unk_token: '[UNK]',
+        continuing_subword_prefix: '##',
+        vocab: {
+          '[PAD]': 0,
+          '[UNK]': 100,
+          '[CLS]': 101,
+          '[SEP]': 102,
+          play: 10,
+          '##ing': 11,
+          '你': 20,
+          '好': 21,
+          '!': 30,
+        },
+      },
+      normalizer: {
+        type: 'BertNormalizer',
+        clean_text: true,
+        handle_chinese_chars: true,
+        strip_accents: null,
+        lowercase: true,
+      },
+    });
+    const wpEnc = wp.encode('你好Playing!', 32);
+    expect(wpEnc.inputIds).toEqual([101, 20, 21, 10, 11, 30, 102]);
+    expect(wpEnc.truncated).toBe(false);
+
+    // ByteLevel BPE: Ġ prefix space + merge priority
+    const bpe = new HfTokenizer({
+      model: {
+        type: 'BPE',
+        unk_token: '<unk>',
+        vocab: {
+          '<s>': 0,
+          '<pad>': 1,
+          '</s>': 2,
+          '<unk>': 3,
+          h: 10,
+          i: 11,
+          hi: 12,
+          'Ġ': 20,
+          'Ġh': 21,
+          'Ġhi': 22,
+        },
+        merges: ['Ġ h', 'Ġh i', 'h i'],
+      },
+      pre_tokenizer: { type: 'ByteLevel', add_prefix_space: false },
+      post_processor: { type: 'RobertaProcessing', cls: ['<s>', 0], sep: ['</s>', 2] },
+    });
+    const bpeEnc = bpe.encode('hi hi', 32);
+    expect(bpeEnc.inputIds).toEqual([0, 12, 22, 2]);
+
+    // Unigram Viterbi DP: picks higher log-prob split + Metaspace + preserves trailing [SEP]
+    const uni = new HfTokenizer({
+      model: {
+        type: 'Unigram',
+        unk_id: 3,
+        vocab: [
+          ['[PAD]', 0],
+          ['[CLS]', 0],
+          ['[SEP]', 0],
+          ['[UNK]', 0],
+          ['▁a', -1.0],
+          ['b', -1.0],
+          ['▁ab', -5.0], // worse than -1.0 + -1.0 = -2.0
+          ['▁c', -1.0],
+        ],
+      },
+      normalizer: {
+        type: 'Sequence',
+        normalizers: [{ type: 'Strip', strip_left: true, strip_right: true }],
+      },
+      pre_tokenizer: { type: 'Metaspace', replacement: '▁', prepend_scheme: 'always', split: true },
+    });
+    const uniEnc = uni.encode('ab c', 16);
+    expect(uniEnc.inputIds).toEqual([1, 4, 5, 7, 2]);
+    const uniTrunc = uni.encode('ab c ab c', 5);
+    expect(uniTrunc.truncated).toBe(true);
+    expect(uniTrunc.inputIds.length).toBe(5);
+    expect(uniTrunc.inputIds[0]).toBe(1);
+    expect(uniTrunc.inputIds[4]).toBe(2);
   });
 });

@@ -19,6 +19,7 @@ export * from './core/references.js';
 export * from './assets/asset-manager.js';
 export * from './runtime/onnx-backend.js';
 export * from './runtime/onnx-session.js';
+export * from './runtime/hf-tokenizer.js';
 export * from './runtime/onnx-preprocess.js';
 export * from './runtime/sidecar-client.js';
 export * from './plugins/l0/c2pa-verifier.js';

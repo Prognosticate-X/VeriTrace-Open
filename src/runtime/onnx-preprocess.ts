@@ -1,80 +1,12 @@
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { loadHfTokenizer } from './hf-tokenizer.js';
 import type { OnnxTensorDescriptor } from './onnx-session.js';
-
-interface HfTokenizerJson {
-  model?: {
-    type?: string;
-    vocab?: Record<string, number> | Array<[string, number]>;
-    unk_token?: string;
-  };
-  added_tokens?: Array<{
-    id: number;
-    content: string;
-    special?: boolean;
-  }>;
-}
 
 export interface EncodedTextTensors {
   feeds: Record<string, OnnxTensorDescriptor>;
   tokenCount: number;
   truncated: boolean;
-}
-
-/**
- * Loads a Hugging Face `tokenizer.json` vocabulary map (supports WordPiece, BPE, and Unigram formats).
- */
-async function loadVocabFromTokenizerJson(tokenizerPath: string): Promise<{
-  vocab: Map<string, number>;
-  clsId: number;
-  sepId: number;
-  unkId: number;
-} | null> {
-  if (!existsSync(tokenizerPath)) return null;
-  try {
-    const raw = await readFile(tokenizerPath, 'utf8');
-    const parsed = JSON.parse(raw) as HfTokenizerJson;
-    const vocab = new Map<string, number>();
-
-    const rawVocab = parsed.model?.vocab;
-    if (Array.isArray(rawVocab)) {
-      for (let i = 0; i < rawVocab.length; i++) {
-        const entry = rawVocab[i];
-        if (Array.isArray(entry) && typeof entry[0] === 'string') {
-          vocab.set(entry[0], i);
-        }
-      }
-    } else if (rawVocab && typeof rawVocab === 'object') {
-      for (const [tok, id] of Object.entries(rawVocab)) {
-        if (typeof id === 'number') vocab.set(tok, id);
-      }
-    }
-
-    if (Array.isArray(parsed.added_tokens)) {
-      for (const t of parsed.added_tokens) {
-        if (typeof t.content === 'string' && typeof t.id === 'number') {
-          vocab.set(t.content, t.id);
-        }
-      }
-    }
-
-    if (vocab.size === 0) return null;
-
-    const clsId =
-      vocab.get('[CLS]') ?? vocab.get('<s>') ?? vocab.get('<cls>') ?? 1;
-    const sepId =
-      vocab.get('[SEP]') ?? vocab.get('</s>') ?? vocab.get('<sep>') ?? 2;
-    const unkId =
-      vocab.get(parsed.model?.unk_token ?? '[UNK]') ??
-      vocab.get('[UNK]') ??
-      vocab.get('<unk>') ??
-      0;
-
-    return { vocab, clsId, sepId, unkId };
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -91,7 +23,8 @@ export function resolveTokenizerJsonPath(modelPath: string): string | null {
 }
 
 /**
- * Pure-TS lightweight tokenizer for Hugging Face ONNX text classifiers (DeBERTa / RoBERTa / BERT).
+ * Tokenizes text using the pure-TS Hugging Face `tokenizer.json` engine
+ * (WordPiece / ByteLevel BPE / Unigram Viterbi DP).
  * Preserves the trailing [SEP] / </s> token when truncating (critical for Desklib DeBERTa-v3-large).
  */
 export async function encodeTextForOnnx(
@@ -101,44 +34,10 @@ export async function encodeTextForOnnx(
 ): Promise<EncodedTextTensors | null> {
   const tokenizerPath = resolveTokenizerJsonPath(modelPath);
   if (!tokenizerPath) return null;
-  const loaded = await loadVocabFromTokenizerJson(tokenizerPath);
-  if (!loaded) return null;
+  const tokenizer = await loadHfTokenizer(tokenizerPath);
+  if (!tokenizer) return null;
 
-  const { vocab, clsId, sepId, unkId } = loaded;
-  const rawTokens =
-    text.match(/[A-Za-z0-9']+|[.,!?;:，。！？；：]|[\u4e00-\u9fff]/g) ?? [];
-
-  const ids: number[] = [clsId];
-  const maxContentTokens = Math.max(2, maxLength - 2);
-  let truncated = false;
-
-  for (const tok of rawTokens) {
-    if (ids.length - 1 >= maxContentTokens) {
-      truncated = true;
-      break;
-    }
-    const candidates = [
-      tok,
-      tok.toLowerCase(),
-      `▁${tok}`,
-      `▁${tok.toLowerCase()}`,
-      `Ġ${tok}`,
-      `Ġ${tok.toLowerCase()}`,
-    ];
-    let matchedId: number | undefined;
-    for (const c of candidates) {
-      const id = vocab.get(c);
-      if (id !== undefined) {
-        matchedId = id;
-        break;
-      }
-    }
-    ids.push(matchedId ?? unkId);
-  }
-
-  // Always append trailing [SEP] / </s>
-  ids.push(sepId);
-
+  const { inputIds: ids, truncated } = tokenizer.encode(text, maxLength);
   const seqLen = ids.length;
   const inputIds = new BigInt64Array(seqLen);
   const attentionMask = new BigInt64Array(seqLen);
