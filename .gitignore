@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+out/
+.vite/
+*.tsbuildinfo
+
+# Logs & runtime
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+bun-debug.log*
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Model weights & local asset caches (NEVER commit to Git)
+*.onnx
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+*.bin
+.cache/
+.veritrace/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
