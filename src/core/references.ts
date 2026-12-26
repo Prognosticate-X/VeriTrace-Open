@@ -179,4 +179,40 @@ export const ACADEMIC_REFERENCES = {
     year: 2024,
     url: 'https://arxiv.org/abs/2403.14077',
   },
+  TEXT_EVASION_2026: {
+    id: 'text-evasion-sanitizer-2026',
+    title:
+      'Invisible Unicode and Homoglyph Evasion Against AI Text Detectors and Deterministic Sanitization',
+    authors: 'arXiv:2610.18151',
+    venue: 'arXiv Preprint',
+    year: 2026,
+    url: 'https://arxiv.org/abs/2610.18151',
+  },
+  SPLIT_VIDEO_2026: {
+    id: 'split-video-2026',
+    title:
+      'SPLIT: Training-Free AI-Generated Video Detection via Two-Step Temporal Roughness and Local Spatial Motion Incoherence',
+    authors: 'SPLIT Authors',
+    venue: 'ECCV 2026',
+    year: 2026,
+    url: 'https://arxiv.org/abs/2508.00701',
+  },
+  CONFLICT_CALIBRATION_2026: {
+    id: 'conflict-calibration-2026',
+    title:
+      'Responsible Uncertainty and Conflict-Aware Abstention for Multimodal AI Forensics',
+    authors: 'arXiv:2611.10901',
+    venue: 'arXiv Preprint',
+    year: 2026,
+    url: 'https://arxiv.org/abs/2611.10901',
+  },
+  TAMARILLO_V3_2026: {
+    id: 'tamarillo-v3-2026',
+    title:
+      'Tamarillo AI Text Forensics Guard v3 (ModernBERT Long-Context Low-ESL-FPR Detector)',
+    authors: 'Tamarillo Research',
+    venue: 'Hugging Face Model Card (Apache-2.0)',
+    year: 2026,
+    url: 'https://huggingface.co/Tamarillo/ai-text-forensics-guard-base-en',
+  },
 } as const satisfies Record<string, CitationReference>;

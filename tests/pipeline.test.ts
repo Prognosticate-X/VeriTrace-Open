@@ -12,10 +12,12 @@ import {
   COMMFOR_ONNX_ASSET,
   computeRecoverySimilarity,
   computeSecondOrderTemporalDiscrepancy,
+  computeSplitScore,
   createDefaultVeriTraceEngine,
   DESKLIB_ONNX_ASSET,
   detectPrimaryTextScript,
   encodeTextForOnnx,
+  evaluateWithConflictAbstention,
   EvidenceReportSchema,
   extractDocumentText,
   HfTokenizer,
@@ -29,7 +31,12 @@ import {
   parseImageForensicHeader,
   probeHardwareCapabilities,
   resolveTokenizerJsonPath,
+  sanitizeAndSplitText,
   SidecarForensicClient,
+  TAMARILLO_V3_ONNX_ASSET,
+  VERITRACE_BILINGUAL_LOGIT_BIAS,
+  VERITRACE_BILINGUAL_ONNX_ASSET,
+  VERITRACE_BILINGUAL_TEMPERATURE,
   withinChunkShuffle,
 } from '../src/index.js';
 import { createVeriTraceApp } from '../src/server/api.js';
@@ -560,5 +567,106 @@ export async function loadData(path: string): Promise<string> {
     const body = (await res.json()) as { document_context?: { format: string; paragraphs: string[] } };
     expect(body.document_context?.format).toBe('docx');
     expect(body.document_context?.paragraphs.length).toBe(2);
+  });
+
+  it('sanitizes zero-width/homoglyph evasion and separates <think> reasoning traces at L0/L1', async () => {
+    const raw = `<think>Let me carefully plan this response.</think>In c\u043Enclusi\u043En, \u200B\u200B\u200B\u200Bthis\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0comprehensive overview plays a crucial role. Furthermore, it is worth noting that moreover this is of paramount importance in today's fast-paced world.`;
+    const res = sanitizeAndSplitText(raw);
+    expect(res.evasionDetected).toBe(true);
+    expect(res.stats.zeroWidthRemoved).toBe(4);
+    expect(res.stats.homoglyphsNormalized).toBe(2);
+    expect(res.stats.abnormalWhitespaceNormalized).toBe(6);
+    expect(res.stats.hadReasoningTrace).toBe(true);
+    expect(res.reasoningTrace).toContain('Let me carefully plan');
+    expect(res.cleanText).toContain('In conclusion');
+    expect(res.cleanText).not.toContain('<think>');
+
+    const { orchestrator } = createDefaultVeriTraceEngine();
+    const report = await orchestrator.analyze(
+      { mediaType: 'text', text: raw },
+      { disableL2: true },
+    );
+    const l1 = report.evidences.find((e) => e.plugin_id === 'l1-text-detector');
+    expect(l1?.artifacts.metadata_fields.evasion_detected).toBe(true);
+    expect(l1?.artifacts.metadata_fields.had_reasoning_trace).toBe(true);
+  });
+
+  it('computes ECCV 2026 SPLIT (TTR + LSMI) video scores accurately', () => {
+    const smoothFrames = [
+      [1, 0, 0],
+      [0.98, 0.2, 0],
+      [0.92, 0.39, 0],
+      [0.83, 0.56, 0],
+    ];
+    const jitterFrames = [
+      [1, 0, 0],
+      [0.2, 0.98, 0],
+      [0.99, 0.14, 0],
+      [0.1, 0.99, 0],
+    ];
+    const smoothRes = computeSplitScore(smoothFrames);
+    const jitterRes = computeSplitScore(jitterFrames);
+    expect(jitterRes.ttrScore).toBeGreaterThan(smoothRes.ttrScore);
+    expect(jitterRes.calibratedAiProb).toBeGreaterThan(smoothRes.calibratedAiProb);
+    expect(jitterRes.frameAnomalies.length).toBe(2);
+  });
+
+  it('enforces conflict-aware abstention and length-conditional calibration', () => {
+    // Conflicting strong detectors -> conflicting_evidence
+    const conflict = evaluateWithConflictAbstention([
+      { source: 'l1-onnx', layer: 'L1', score: 0.92, reliability: 0.9 },
+      { source: 'l2-mllm', layer: 'L2', score: 0.12, reliability: 0.85 },
+    ]);
+    expect(conflict.verdict).toBe('conflicting_evidence');
+    expect(conflict.confidence).toBe('low');
+    expect(conflict.conflictSpread).toBeGreaterThanOrEqual(0.45);
+
+    // Valid hardware C2PA contradicting high AI score -> conflicting_evidence
+    const c2paConflict = evaluateWithConflictAbstention(
+      [{ source: 'l1-image', layer: 'L1', score: 0.88, reliability: 0.9 }],
+      { hasValidHardwareC2pa: true },
+    );
+    expect(c2paConflict.verdict).toBe('conflicting_evidence');
+
+    // Short text length-conditional damping (<150 chars)
+    const shortDamped = evaluateWithConflictAbstention(
+      [{ source: 'l1-text', layer: 'L1', score: 0.85, reliability: 0.8 }],
+      { textCharLength: 60 },
+    );
+    expect(shortDamped.lengthPenaltyApplied).toBe(true);
+    expect(shortDamped.confidence).toBe('low');
+    expect(shortDamped.calibratedScore).toBeLessThan(0.85);
+  });
+
+  it('registers Tamarillo v3 ONNX asset with hf-mirror support', () => {
+    const mgr = new LocalAssetManager({ mirrorMode: 'hf-mirror' });
+    mgr.registerAsset(TAMARILLO_V3_ONNX_ASSET);
+    expect(mgr.resolveDownloadUrl(TAMARILLO_V3_ONNX_ASSET)).toContain('hf-mirror.com');
+    expect(TAMARILLO_V3_ONNX_ASSET.license).toBe('Apache-2.0');
+  });
+
+  it('registers VeriTrace bilingual mDeBERTa-v3 ONNX asset and applies temperature scaling to logits', () => {
+    expect(VERITRACE_BILINGUAL_ONNX_ASSET.license).toBe('MIT');
+    expect(VERITRACE_BILINGUAL_ONNX_ASSET.sha256).toBe(
+      'c48fe92e324e5220cd088d35cab21fbe87b80a8c97a9a6cf2bf3cf102f2de840',
+    );
+    const rawProb = logitsToAiProbability([0, 2.0]);
+    const scaledProb = logitsToAiProbability([0, 2.0], VERITRACE_BILINGUAL_TEMPERATURE, VERITRACE_BILINGUAL_LOGIT_BIAS);
+    const biasedProb = logitsToAiProbability([0, 2.0], VERITRACE_BILINGUAL_TEMPERATURE, -1.0);
+    expect(rawProb).not.toBeNull();
+    expect(scaledProb).not.toBeNull();
+    expect(biasedProb).not.toBeNull();
+    expect(scaledProb!).toBeGreaterThan(0.5);
+    expect(scaledProb!).toBeLessThan(rawProb!);
+    expect(biasedProb!).toBeGreaterThan(0);
+    expect(biasedProb!).toBeLessThan(scaledProb!);
+    const dirs = new Set([
+      dirname(DESKLIB_ONNX_ASSET.fileName),
+      dirname(MPU_ZH_ONNX_ASSET.fileName),
+      dirname(MPU_EN_ONNX_ASSET.fileName),
+      dirname(TAMARILLO_V3_ONNX_ASSET.fileName),
+      dirname(VERITRACE_BILINGUAL_ONNX_ASSET.fileName),
+    ]);
+    expect(dirs.size).toBe(5);
   });
 });

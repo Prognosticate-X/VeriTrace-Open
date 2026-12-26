@@ -18,7 +18,9 @@ import {
   MPU_ZH_ONNX_ASSET,
   probeHardwareCapabilities,
   SIGLIP_AI_DETECTOR_ONNX_ASSET,
+  TAMARILLO_V3_ONNX_ASSET,
   UNIVFD_CLIP_ONNX_ASSET,
+  VERITRACE_BILINGUAL_ONNX_ASSET,
   type AssetDescriptor,
   type L2PromptPreset,
   type MediaType,
@@ -27,6 +29,8 @@ import {
 } from '../index.js';
 
 const DEFAULT_ONNX_ASSETS: AssetDescriptor[] = [
+  VERITRACE_BILINGUAL_ONNX_ASSET,
+  TAMARILLO_V3_ONNX_ASSET,
   DESKLIB_ONNX_ASSET,
   MPU_ZH_ONNX_ASSET,
   MPU_EN_ONNX_ASSET,

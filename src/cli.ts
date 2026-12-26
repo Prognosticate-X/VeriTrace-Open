@@ -13,13 +13,17 @@ import {
   MPU_ZH_ONNX_ASSET,
   probeHardwareCapabilities,
   SIGLIP_AI_DETECTOR_ONNX_ASSET,
+  TAMARILLO_V3_ONNX_ASSET,
   UNIVFD_CLIP_ONNX_ASSET,
+  VERITRACE_BILINGUAL_ONNX_ASSET,
   type AssetDescriptor,
   type EvidenceReport,
   type L2PromptPreset,
 } from './index.js';
 
 const BUILTIN_ONNX_ASSETS: AssetDescriptor[] = [
+  VERITRACE_BILINGUAL_ONNX_ASSET,
+  TAMARILLO_V3_ONNX_ASSET,
   DESKLIB_ONNX_ASSET,
   MPU_ZH_ONNX_ASSET,
   MPU_EN_ONNX_ASSET,
@@ -34,8 +38,10 @@ import { startMcpServer } from './server/mcp.js';
 function formatHumanReport(report: EvidenceReport): string {
   const verdictLabels: Record<EvidenceReport['overall_verdict'], string> = {
     verified_ai_signature: 'VERIFIED AI SIGNATURE (硬证据确凿)',
+    cryptographically_verified: 'CRYPTOGRAPHICALLY VERIFIED (硬件级 C2PA 校验通过)',
     likely_ai: 'LIKELY AI (疑似 AI 生成)',
     likely_human: 'LIKELY HUMAN (倾向人类创作)',
+    conflicting_evidence: 'CONFLICTING EVIDENCE (高可信检测层显著冲突，需人工复核)',
     uncertain: 'UNCERTAIN (证据不足 / 不确定区间)',
   };
 

@@ -19,6 +19,8 @@ export const OverallVerdictSchema = z.enum([
   'likely_human',
   'uncertain',
   'verified_ai_signature',
+  'conflicting_evidence',
+  'cryptographically_verified',
 ]);
 export type OverallVerdict = z.infer<typeof OverallVerdictSchema>;
 
@@ -88,6 +90,10 @@ export const EvidenceReportSchema = z.object({
   /** Decoupled local tampering/inpainting risk score (null when not applicable) */
   local_tampering_score: z.number().min(0).max(1).nullable().optional(),
   confidence: ConfidenceLevelSchema,
+  /** Spread among high-reliability detector scores (0..1) */
+  conflict_spread: z.number().min(0).max(1).optional(),
+  /** True when length-conditional confidence damping was applied to short text (<150 chars) */
+  length_penalty_applied: z.boolean().optional(),
   short_circuited: z.boolean().default(false),
   caveats: z.array(z.string()).default([]),
   evidences: z.array(PluginEvidenceSchema),

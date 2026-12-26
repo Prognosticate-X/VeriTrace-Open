@@ -92,7 +92,7 @@ export class SidecarForensicClient {
 
   async analyzeText(
     text: string,
-    detector: 'fast_detect_gpt' | 'lastde' | 'binoculars' | 'auto' = 'auto',
+    detector: 'fast_detect_gpt' | 'lastde' | 'binoculars' | 'imbd' | 'auto' = 'auto',
   ): Promise<SidecarScoreResponse | null> {
     return this.postJson('/v1/forensics/text', { text, detector });
   }

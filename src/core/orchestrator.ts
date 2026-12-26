@@ -4,6 +4,10 @@ import {
   DEFAULT_CALIBRATION_CONFIG,
   type CalibrationConfig,
 } from './calibration.js';
+import {
+  evaluateWithConflictAbstention,
+  type SignalInput,
+} from './conflict-calibration.js';
 import type { AssetManager, PipelineContext, PluginRegistry } from './plugin.js';
 import {
   EvidenceReportSchema,
@@ -146,6 +150,67 @@ export class ForensicOrchestrator {
       this.calibrationConfig,
       input.mediaType,
     );
+
+    // P0 Conflict-Aware Abstention & Length-Conditional Calibration
+    const hasValidHardwareC2pa = evidences.some(
+      (e) =>
+        e.plugin_id === 'l0-c2pa-verifier' &&
+        !e.abstained &&
+        !e.is_hard_ai_signature &&
+        e.artifacts?.metadata_fields?.c2pa_crypto_verified === true,
+    );
+    const l1TextEv = evidences.find((e) => e.plugin_id === 'l1-text-detector');
+    const textCharLength =
+      input.mediaType === 'text'
+        ? typeof l1TextEv?.artifacts?.metadata_fields?.char_count === 'number'
+          ? (l1TextEv.artifacts.metadata_fields.char_count as number)
+          : (input.text ?? '').trim().length
+        : undefined;
+    const conflictSignals: SignalInput[] = evidences.map((e) => ({
+      source: e.plugin_id,
+      layer: e.layer,
+      score: e.raw_score,
+      reliability: e.reliability,
+      abstained: e.abstained,
+    }));
+    const conflictAudit = evaluateWithConflictAbstention(conflictSignals, {
+      hasValidHardwareC2pa,
+      hasAiProvenanceTag: hasHardAiSignature,
+      textCharLength,
+    });
+
+    let finalVerdict = calibrated.verdict;
+    let finalScore = calibrated.calibratedScore;
+    let finalConfidence = calibrated.confidence;
+
+    if (conflictAudit.verdict === 'conflicting_evidence') {
+      finalVerdict = 'conflicting_evidence';
+      finalConfidence = 'low';
+      caveats.add(conflictAudit.rationale);
+    } else if (conflictAudit.verdict === 'cryptographically_verified') {
+      finalVerdict = 'cryptographically_verified';
+      finalScore = conflictAudit.calibratedScore;
+      finalConfidence = 'high';
+      caveats.add(conflictAudit.rationale);
+    } else if (
+      conflictAudit.lengthPenaltyApplied &&
+      finalVerdict !== 'verified_ai_signature' &&
+      finalVerdict !== 'uncertain'
+    ) {
+      const len = textCharLength ?? 150;
+      finalScore = conflictAudit.calibratedScore;
+      finalConfidence = 'low';
+      if (
+        finalScore >= this.calibrationConfig.uncertainLow &&
+        finalScore <= this.calibrationConfig.uncertainHigh
+      ) {
+        finalVerdict = 'uncertain';
+      }
+      caveats.add(
+        `文本较短（${len} 字符 < 150 字符），已启用长度条件置信度衰减校准。`,
+      );
+    }
+
     const totalLatencyMs = Math.round(performance.now() - startTime);
 
     const report: EvidenceReport = {
@@ -153,13 +218,15 @@ export class ForensicOrchestrator {
       schema_version: '1.0.0',
       created_at: new Date().toISOString(),
       media_type: input.mediaType,
-      overall_verdict: calibrated.verdict,
-      calibrated_score: calibrated.calibratedScore,
+      overall_verdict: finalVerdict,
+      calibrated_score: finalScore,
       synthetic_generation_score: calibrated.syntheticGenerationScore,
       ...(calibrated.localTamperingScore !== null
         ? { local_tampering_score: calibrated.localTamperingScore }
         : {}),
-      confidence: calibrated.confidence,
+      confidence: finalConfidence,
+      conflict_spread: conflictAudit.conflictSpread,
+      length_penalty_applied: conflictAudit.lengthPenaltyApplied,
       short_circuited: shortCircuited,
       caveats: Array.from(caveats),
       evidences,

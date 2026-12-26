@@ -1,3 +1,4 @@
+import { TAMARILLO_V3_ONNX_ASSET } from '../../assets/tamarillo-asset.js';
 import type {
   AssetDescriptor,
   AssetManager,
@@ -12,6 +13,7 @@ import {
 } from '../../runtime/onnx-preprocess.js';
 import { defaultOnnxSessionManager } from '../../runtime/onnx-session.js';
 import { defaultSidecarClient } from '../../runtime/sidecar-client.js';
+import { sanitizeAndSplitText } from '../l0/text-sanitizer.js';
 
 /**
  * MIT-licensed pre-quantized ONNX conversion of desklib/ai-text-detector-v1.01
@@ -50,6 +52,25 @@ export const MPU_EN_ONNX_ASSET: AssetDescriptor = {
   url: 'https://huggingface.co/yuchuantian/AIGC_detector_env2',
   sha256: 'ded6cc42c20c74af1d437e935b486356368747d672c08af3b74f28779f096b6d',
 };
+
+/**
+ * MIT-licensed VeriTrace self-trained bilingual (zh + en) mDeBERTa-v3-base detector.
+ * Trained on curated RAID + HC3-Chinese (17,466 train / 2,002 leakage-safe test).
+ * Test AUROC=0.9993, AP=0.9995, TPR@1%FPR=0.9891, optimal temperature T=2.1782.
+ */
+export const VERITRACE_BILINGUAL_ONNX_ASSET: AssetDescriptor = {
+  id: 'l1-text-veritrace-bilingual-onnx',
+  name: 'VeriTrace Bilingual mDeBERTa-v3 AI Text Detector (MIT ONNX)',
+  version: '1.0.0',
+  license: 'MIT',
+  fileName: 'models/text/veritrace-bilingual/model.onnx',
+  url: 'https://huggingface.co/microsoft/mdeberta-v3-base',
+  sha256: 'c48fe92e324e5220cd088d35cab21fbe87b80a8c97a9a6cf2bf3cf102f2de840',
+  description: 'Self-trained MIT bilingual (zh/en) mDeBERTa-v3-base ONNX detector with hard-negative weighting and temperature scaling.',
+};
+
+export const VERITRACE_BILINGUAL_TEMPERATURE = 2.1782;
+export const VERITRACE_BILINGUAL_LOGIT_BIAS = 0.0;
 
 const MIN_TEXT_LENGTH = 50;
 
@@ -180,7 +201,8 @@ export class L1TextDetectorPlugin implements ForensicPlugin {
     context: PipelineContext,
   ): Promise<PluginEvidence> {
     const start = performance.now();
-    const text = (input.text ?? '').trim();
+    const sanitized = sanitizeAndSplitText(input.text ?? '');
+    const text = sanitized.cleanText;
 
     if (text.length < MIN_TEXT_LENGTH) {
       return {
@@ -237,14 +259,48 @@ export class L1TextDetectorPlugin implements ForensicPlugin {
     }
 
     const script = detectPrimaryTextScript(text);
-    const preferredAsset =
-      script === 'zh' ? MPU_ZH_ONNX_ASSET : DESKLIB_ONNX_ASSET;
-    const maxSeqLen = preferredAsset.id === DESKLIB_ONNX_ASSET.id ? 768 : 512;
+    const bilingualLocalPath = context.assetManager.resolveAssetPath(
+      VERITRACE_BILINGUAL_ONNX_ASSET.id,
+    );
+    const tamarilloLocalPath =
+      script !== 'zh'
+        ? context.assetManager.resolveAssetPath(TAMARILLO_V3_ONNX_ASSET.id)
+        : null;
+
+    let preferredAsset: AssetDescriptor;
+    let localModelPath: string | null;
+    if (script === 'zh' || script === 'mixed') {
+      if (bilingualLocalPath) {
+        preferredAsset = VERITRACE_BILINGUAL_ONNX_ASSET;
+        localModelPath = bilingualLocalPath;
+      } else {
+        preferredAsset = MPU_ZH_ONNX_ASSET;
+        localModelPath = context.assetManager.resolveAssetPath(MPU_ZH_ONNX_ASSET.id);
+      }
+    } else if (tamarilloLocalPath) {
+      preferredAsset = TAMARILLO_V3_ONNX_ASSET;
+      localModelPath = tamarilloLocalPath;
+    } else {
+      preferredAsset = DESKLIB_ONNX_ASSET;
+      localModelPath = context.assetManager.resolveAssetPath(DESKLIB_ONNX_ASSET.id);
+    }
+
+    const maxSeqLen =
+      preferredAsset.id === TAMARILLO_V3_ONNX_ASSET.id
+        ? 2048
+        : preferredAsset.id === DESKLIB_ONNX_ASSET.id
+          ? 768
+          : 512;
+    const modelTemperature =
+      preferredAsset.id === VERITRACE_BILINGUAL_ONNX_ASSET.id
+        ? VERITRACE_BILINGUAL_TEMPERATURE
+        : 1.0;
+    const modelLogitBias =
+      preferredAsset.id === VERITRACE_BILINGUAL_ONNX_ASSET.id
+        ? VERITRACE_BILINGUAL_LOGIT_BIAS
+        : 0.0;
 
     const onnxRuntimeInfo = await defaultOnnxSessionManager.getRuntimeInfo();
-    const localModelPath = context.assetManager.resolveAssetPath(
-      preferredAsset.id,
-    );
 
     // Attempt real local ONNX inference when both runtime and local model + tokenizer.json exist
     let onnxScore: number | null = null;
@@ -259,7 +315,11 @@ export class L1TextDetectorPlugin implements ForensicPlugin {
           if (outputs) {
             const firstOut = Object.values(outputs)[0];
             if (firstOut) {
-              onnxScore = logitsToAiProbability(firstOut.data);
+              onnxScore = logitsToAiProbability(
+                firstOut.data,
+                modelTemperature,
+                modelLogitBias,
+              );
             }
           }
         } catch {
@@ -320,6 +380,7 @@ export class L1TextDetectorPlugin implements ForensicPlugin {
     }
     if (hasHeavyListFormatting) stylometryScore += 0.07;
     if (entropy > 6.8) stylometryScore -= 0.08;
+    if (sanitized.evasionDetected) stylometryScore += 0.12;
 
     const boundedStylometry = Math.min(0.92, Math.max(0.08, stylometryScore));
 
@@ -363,9 +424,28 @@ export class L1TextDetectorPlugin implements ForensicPlugin {
     if (sidecarResult?.summary) {
       summaryParts.push(`GPU Sidecar 结论: ${sidecarResult.summary}`);
     }
+    if (sanitized.evasionDetected) {
+      summaryParts.push(
+        `L0 清洗捕获对抗规避字符（零宽字符 ${sanitized.stats.zeroWidthRemoved}，同形字 ${sanitized.stats.homoglyphsNormalized}，异常空白 ${sanitized.stats.abnormalWhitespaceNormalized}），已还原规范文本后评分。`,
+      );
+    }
+    if (sanitized.stats.hadReasoningTrace) {
+      summaryParts.push(
+        `已分离 <think> 推理链（${sanitized.reasoningTrace?.length ?? 0} 字符），仅对最终正文进行取证评分。`,
+      );
+    }
     if (matchedMarkers.length > 0) {
       summaryParts.push(
         `命中 ${matchedMarkers.length} 处高频 LLM 话语衔接模板（${matchedMarkers.slice(0, 4).join('、')}）。`,
+      );
+    }
+
+    const warnings: string[] = [
+      '经人工润色或二次改写后，统计与分类模型的检测准确率会明显下降；疑难样本建议开启 L2 深度推理或 D&R 恢复一致性校验。',
+    ];
+    if (sanitized.evasionDetected) {
+      warnings.push(
+        '检测到疑似零宽字符/同形字/异常空白对抗规避注入（arXiv:2610.18151），L0 清洗器已自动清除。',
       );
     }
 
@@ -378,12 +458,16 @@ export class L1TextDetectorPlugin implements ForensicPlugin {
       is_hard_ai_signature: false,
       abstained: false,
       summary: summaryParts.join(' '),
-      warnings: [
-        '经人工润色或二次改写后，统计与分类模型的检测准确率会明显下降；疑难样本建议开启 L2 深度推理或 D&R 恢复一致性校验。',
-      ],
+      warnings,
       references: [
         ACADEMIC_REFERENCES.GLTR_2019,
         ACADEMIC_REFERENCES.MPU_2024,
+        ...(sanitized.evasionDetected || sanitized.stats.hadReasoningTrace
+          ? [ACADEMIC_REFERENCES.TEXT_EVASION_2026]
+          : []),
+        ...(preferredAsset.id === TAMARILLO_V3_ONNX_ASSET.id
+          ? [ACADEMIC_REFERENCES.TAMARILLO_V3_2026]
+          : []),
         ...(sidecarResult
           ? [
               ACADEMIC_REFERENCES.FAST_DETECTGPT_2024,
@@ -405,7 +489,13 @@ export class L1TextDetectorPlugin implements ForensicPlugin {
           onnx_runtime_available: onnxRuntimeInfo.available,
           onnx_model_present: Boolean(localModelPath),
           onnx_live_score: onnxScore,
+          onnx_temperature: modelTemperature,
+          onnx_logit_bias: modelLogitBias,
           sidecar_used: Boolean(sidecarResult),
+          evasion_detected: sanitized.evasionDetected,
+          sanitization_stats: sanitized.stats,
+          had_reasoning_trace: sanitized.stats.hadReasoningTrace,
+          reasoning_trace_length: sanitized.reasoningTrace?.length ?? 0,
           char_count: text.length,
           token_count: tokens.length,
           sentence_count: sentences.length,

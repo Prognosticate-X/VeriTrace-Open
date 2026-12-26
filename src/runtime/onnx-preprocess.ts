@@ -58,9 +58,12 @@ export async function encodeTextForOnnx(
 
 /**
  * Converts single-logit or 2-class ONNX classifier output logits into AI probability in [0, 1].
+ * Optionally applies post-hoc Platt scaling: divides logits by T > 0 and adds logitBias to the AI logit.
  */
 export function logitsToAiProbability(
   logits: Float32Array | number[] | BigInt64Array | Int32Array | Uint8Array,
+  temperature = 1.0,
+  logitBias = 0.0,
 ): number | null {
   const arr: number[] = [];
   for (let i = 0; i < logits.length; i++) {
@@ -68,15 +71,20 @@ export function logitsToAiProbability(
   }
   if (arr.length === 0 || arr.some((v) => !Number.isFinite(v))) return null;
 
+  const t = temperature > 0 && Number.isFinite(temperature) ? temperature : 1.0;
+  const b = Number.isFinite(logitBias) ? logitBias : 0.0;
+
   if (arr.length === 1) {
-    const p = 1 / (1 + Math.exp(-arr[0]));
+    const p = 1 / (1 + Math.exp(-(arr[0] / t + b)));
     return Number(Math.min(0.9999, Math.max(0.0001, p)).toFixed(4));
   }
 
-  // 2-class softmax: index 1 = AI/fake class
-  const maxVal = Math.max(arr[0], arr[1]);
-  const e0 = Math.exp(arr[0] - maxVal);
-  const e1 = Math.exp(arr[1] - maxVal);
+  // 2-class softmax: index 1 = AI/fake class (mathematically equals sigmoid((arr[1]-arr[0])/t + b))
+  const l0 = arr[0] / t;
+  const l1 = arr[1] / t + b;
+  const maxVal = Math.max(l0, l1);
+  const e0 = Math.exp(l0 - maxVal);
+  const e1 = Math.exp(l1 - maxVal);
   const p = e1 / (e0 + e1);
   return Number(Math.min(0.9999, Math.max(0.0001, p)).toFixed(4));
 }

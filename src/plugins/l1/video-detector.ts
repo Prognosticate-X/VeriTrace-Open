@@ -12,6 +12,7 @@ import type {
 import { ACADEMIC_REFERENCES } from '../../core/references.js';
 import type { MediaInput, PluginEvidence } from '../../core/schema.js';
 import { L1ImageDetectorPlugin } from './image-detector.js';
+import { computeSplitScore } from './video-split.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -321,21 +322,32 @@ export class L1VideoDetectorPlugin implements ForensicPlugin {
 
       const agg = aggregateFrameScores(samples);
       const d3 = computeSecondOrderTemporalDiscrepancy(proxyFeatureVectors);
+      const split = computeSplitScore(proxyFeatureVectors);
+      const fusedVideoScore =
+        proxyFeatureVectors.length >= 3
+          ? Number(
+              Math.min(
+                0.96,
+                Math.max(0.04, 0.65 * agg.aggregatedScore + 0.35 * split.calibratedAiProb),
+              ).toFixed(4),
+            )
+          : agg.aggregatedScore;
       const latencyMs = Math.round(performance.now() - start);
 
       return {
         plugin_id: this.id,
         layer: this.layer,
         evidence_type: 'visual_artifact',
-        raw_score: agg.aggregatedScore,
-        reliability: 0.58,
+        raw_score: fusedVideoScore,
+        reliability: proxyFeatureVectors.length >= 3 ? 0.64 : 0.58,
         is_hard_ai_signature: false,
         abstained: false,
-        summary: `已完成 ${samples.length} 帧关键帧抽样与 D3 二阶时序聚合（均值: ${(agg.meanScore * 100).toFixed(1)}%，峰值: ${(agg.peakScore * 100).toFixed(1)}%，D3 二阶波动比: ${d3.discrepancyRatio.toFixed(2)}，异常时间点: ${agg.anomalousTimestampsSec.length} 处）。`,
+        summary: `已完成 ${samples.length} 帧关键帧抽样与 SPLIT/D3 二阶时序聚合（帧均值: ${(agg.meanScore * 100).toFixed(1)}%，峰值: ${(agg.peakScore * 100).toFixed(1)}%，SPLIT TTR: ${split.ttrScore.toFixed(4)} / 校准概率: ${(split.calibratedAiProb * 100).toFixed(1)}%，异常时间点: ${agg.anomalousTimestampsSec.length} 处）。`,
         warnings: [
-          '当前视频检测采用关键帧抽样 + D3 二阶时序特征框架；导出 XCLIP-16 ONNX 或挂载 GPU Sidecar（BusterX++）可进一步提升全场景 AIGC 视频检出率。',
+          '当前视频检测采用关键帧抽样 + ECCV 2026 SPLIT (TTR+LSMI) 与 D3 二阶时序特征框架；挂载 XCLIP-16 ONNX 或 GPU Sidecar（BusterX++）可进一步提升全场景 AIGC 视频检出率。',
         ],
         references: [
+          ACADEMIC_REFERENCES.SPLIT_VIDEO_2026,
           ACADEMIC_REFERENCES.D3_VIDEO_2025,
           ACADEMIC_REFERENCES.COMMUNITY_FORENSICS_2025,
           ACADEMIC_REFERENCES.BUSTERX_2026,
@@ -347,6 +359,7 @@ export class L1VideoDetectorPlugin implements ForensicPlugin {
             peak_score: agg.peakScore,
             temporal_variance: agg.temporalVariance,
             d3_second_order: d3,
+            split_result: split,
             xclip_onnx_present: context.assetManager.hasAsset(
               D3_XCLIP_ONNX_ASSET.id,
             ),
